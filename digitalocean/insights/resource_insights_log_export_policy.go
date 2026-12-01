@@ -87,7 +87,8 @@ func resourceDigitalOceanInsightsLogExportPolicyCreate(ctx context.Context, d *s
 		Enabled:         godo.PtrTo(d.Get("enabled").(bool)),
 	}
 
-	log.Printf("[DEBUG] Insights log export policy create: %#v", createRequest)
+	log.Printf("[DEBUG] Creating Insights log export policy name=%q destination=%q region=%q",
+		createRequest.Name, createRequest.DestinationUUID, createRequest.Region)
 	policy, _, err := client.Insights.CreateLogExportPolicy(ctx, createRequest)
 	if err != nil {
 		return diag.Errorf("Error creating Insights log export policy: %s", err)
@@ -139,7 +140,8 @@ func resourceDigitalOceanInsightsLogExportPolicyUpdate(ctx context.Context, d *s
 		ResourceURNs:    expandInsightsLogExportResourceURNs(d.Get("resource_urns")),
 	}
 
-	log.Printf("[DEBUG] Insights log export policy update: %#v", updateRequest)
+	log.Printf("[DEBUG] Updating Insights log export policy id=%s resource_urns=%d",
+		d.Id(), len(updateRequest.ResourceURNs))
 	_, _, err := client.Insights.UpdateLogExportPolicy(ctx, d.Id(), updateRequest)
 	if err != nil {
 		return diag.Errorf("Error updating Insights log export policy: %s", err)

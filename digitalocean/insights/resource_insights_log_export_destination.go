@@ -167,7 +167,8 @@ func resourceDigitalOceanInsightsLogExportDestinationCreate(ctx context.Context,
 		Enabled:  godo.PtrTo(d.Get("enabled").(bool)),
 	}
 
-	log.Printf("[DEBUG] Insights log export destination create: %#v", createRequest)
+	log.Printf("[DEBUG] Creating Insights log export destination name=%q endpoint=%q headers=%d",
+		createRequest.Name, createRequest.Endpoint, len(createRequest.Headers))
 	destination, _, err := client.Insights.CreateLogExportDestination(ctx, createRequest)
 	if err != nil {
 		return diag.Errorf("Error creating Insights log export destination: %s", err)
@@ -236,7 +237,7 @@ func resourceDigitalOceanInsightsLogExportDestinationUpdate(ctx context.Context,
 		Headers:  headers,
 	}
 
-	log.Printf("[DEBUG] Insights log export destination update: %#v", updateRequest)
+	log.Printf("[DEBUG] Updating Insights log export destination id=%s headers=%d", d.Id(), len(headers))
 	_, _, err = client.Insights.UpdateLogExportDestination(ctx, d.Id(), updateRequest)
 	if err != nil {
 		return diag.Errorf("Error updating Insights log export destination: %s", err)
