@@ -37,6 +37,8 @@ func TestAccDigitalOceanInsightsLogExportPolicy_Basic(t *testing.T) {
 		CheckDestroy:      testAccCheckDigitalOceanInsightsLogExportPolicyDestroy,
 		Steps: []resource.TestStep{
 			{
+				// Keep the policy disabled for the whole ACC run so stage2 never
+				// exports real team logs to the public httpbin endpoint.
 				Config: testAccDigitalOceanInsightsLogExportPolicyConfig(destName, policyName, region, false),
 				Check: resource.ComposeTestCheckFunc(
 					testAccCheckDigitalOceanInsightsLogExportPolicyExists(resourceName, &policy),
@@ -48,10 +50,11 @@ func TestAccDigitalOceanInsightsLogExportPolicy_Basic(t *testing.T) {
 				),
 			},
 			{
-				Config: testAccDigitalOceanInsightsLogExportPolicyConfig(destName, policyName, region, true),
+				Config: testAccDigitalOceanInsightsLogExportPolicyConfig(destName, policyName+"-updated", region, false),
 				Check: resource.ComposeTestCheckFunc(
 					testAccCheckDigitalOceanInsightsLogExportPolicyExists(resourceName, &policy),
-					resource.TestCheckResourceAttr(resourceName, "enabled", "true"),
+					resource.TestCheckResourceAttr(resourceName, "name", policyName+"-updated"),
+					resource.TestCheckResourceAttr(resourceName, "enabled", "false"),
 				),
 			},
 			{

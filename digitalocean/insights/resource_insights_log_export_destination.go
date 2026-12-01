@@ -82,14 +82,6 @@ func ResourceDigitalOceanInsightsLogExportDestination() *schema.Resource {
 										Type:     schema.TypeString,
 										Computed: true,
 									},
-									"last_success_at": {
-										Type:     schema.TypeString,
-										Computed: true,
-									},
-									"last_report_at": {
-										Type:     schema.TypeString,
-										Computed: true,
-									},
 									"error_code": {
 										Type:     schema.TypeString,
 										Computed: true,
@@ -473,8 +465,15 @@ func flattenInsightsLogExportHeaders(d *schema.ResourceData, headers []godo.Insi
 			"value":             h.Value,
 		}
 		if h.Secret {
-			if v, ok := stateValues[strings.ToLower(h.Name)]; ok {
-				item["value"] = v
+			// Only preserve state when the API still has a secret configured.
+			// Clearing value when secret_configured is false surfaces drift so
+			// the next apply can restore the credential from config.
+			if h.SecretConfigured {
+				if v, ok := stateValues[strings.ToLower(h.Name)]; ok {
+					item["value"] = v
+				} else {
+					item["value"] = ""
+				}
 			} else {
 				item["value"] = ""
 			}
@@ -496,12 +495,8 @@ func flattenInsightsLogExportDestinationStatus(status *godo.InsightsLogExportDes
 			"region":          r.Region,
 			"delivery_status": r.DeliveryStatus,
 		}
-		if r.LastSuccessAt != nil {
-			region["last_success_at"] = r.LastSuccessAt.Format(time.RFC3339)
-		}
-		if r.LastReportAt != nil {
-			region["last_report_at"] = r.LastReportAt.Format(time.RFC3339)
-		}
+		// Omit last_success_at / last_report_at: they change on refresh and
+		// would show perpetual "changed outside of Terraform" plan noise.
 		if r.Error != nil {
 			region["error_code"] = r.Error.Code
 			region["error_http_status"] = r.Error.HTTPStatus
@@ -524,17 +519,28 @@ func validateInsightsLogExportHTTPSEndpoint(val interface{}, key string) (warns 
 		errs = append(errs, fmt.Errorf("%q must be a string", key))
 		return
 	}
-	if strings.TrimSpace(v) == "" {
+	raw := strings.TrimSpace(v)
+	if raw == "" {
 		errs = append(errs, fmt.Errorf("%q cannot be empty", key))
 		return
 	}
-	u, err := url.Parse(v)
+	u, err := url.ParseRequestURI(raw)
 	if err != nil {
 		errs = append(errs, fmt.Errorf("%q must be a valid URL: %s", key, err))
 		return
 	}
 	if u.Scheme != "https" {
 		errs = append(errs, fmt.Errorf("%q must use HTTPS scheme", key))
+	}
+	if u.Host == "" {
+		errs = append(errs, fmt.Errorf("%q must include a host", key))
+	}
+	if u.User != nil {
+		errs = append(errs, fmt.Errorf("%q must not include credentials; use headers instead", key))
+	}
+	path := strings.TrimSuffix(u.EscapedPath(), "/")
+	if strings.HasSuffix(strings.ToLower(path), "/v1/logs") {
+		errs = append(errs, fmt.Errorf("%q must not include the /v1/logs path suffix", key))
 	}
 	return
 }

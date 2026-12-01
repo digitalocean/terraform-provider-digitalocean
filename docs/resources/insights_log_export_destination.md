@@ -61,7 +61,7 @@ In addition to the arguments listed above, the following attributes are exported
 * `status` - Delivery status of the destination.
   * `delivery_status` - Overall delivery status across regions.
   * `region` - Per-region status entries with `region`, `delivery_status`,
-    `last_success_at`, `last_report_at`, and optional error fields.
+    and optional error fields (`error_code`, `error_http_status`, `error_message`).
 * `created_at` - The time the destination was created.
 * `updated_at` - The time the destination was last updated.
 
@@ -73,6 +73,8 @@ Log export destinations can be imported using the destination `uuid`, e.g.
 terraform import digitalocean_insights_log_export_destination.example 7c9e6679-7425-40de-944b-e07fc1f90ae7
 ```
 
-After import, secret header values are not available from the API. Leave them
-unchanged in configuration (or set an empty `value` with `secret = true`) so a
-subsequent apply keeps the stored credentials.
+After import, secret header values are not available from the API. If you add the
+real secret `value` to configuration, the next apply will overwrite the stored
+credential with that value. To keep the existing stored secret after import,
+omit the header block's `value` (or set it to `""`) with `secret = true` until
+you intentionally rotate it.

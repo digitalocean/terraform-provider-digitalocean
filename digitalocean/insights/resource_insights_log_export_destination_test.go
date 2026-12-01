@@ -169,6 +169,14 @@ func TestFlattenInsightsLogExportHeadersPreservesSecretState(t *testing.T) {
 	assert.Equal(t, "Bearer keep-me", byName["Authorization"]["value"])
 	assert.Equal(t, true, byName["Authorization"]["secret_configured"])
 	assert.Equal(t, "tenant-1", byName["X-Scope-OrgID"]["value"])
+
+	lostSecret := []godo.InsightsLogExportDestinationHeader{
+		{Name: "Authorization", Secret: true, SecretConfigured: false},
+	}
+	gotLost := flattenInsightsLogExportHeaders(d, lostSecret)
+	assert.Equal(t, 1, gotLost.Len())
+	assert.Equal(t, "", gotLost.List()[0].(map[string]interface{})["value"])
+	assert.Equal(t, false, gotLost.List()[0].(map[string]interface{})["secret_configured"])
 }
 
 func TestValidateInsightsLogExportHTTPSEndpoint(t *testing.T) {
@@ -180,6 +188,12 @@ func TestValidateInsightsLogExportHTTPSEndpoint(t *testing.T) {
 	assert.NotEmpty(t, errs)
 
 	_, errs = validateInsightsLogExportHTTPSEndpoint("", "endpoint")
+	assert.NotEmpty(t, errs)
+
+	_, errs = validateInsightsLogExportHTTPSEndpoint("https://user:pass@otlp.example.com/otlp", "endpoint")
+	assert.NotEmpty(t, errs)
+
+	_, errs = validateInsightsLogExportHTTPSEndpoint("https://otlp.example.com/v1/logs", "endpoint")
 	assert.NotEmpty(t, errs)
 }
 
