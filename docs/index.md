@@ -41,9 +41,10 @@ resource "digitalocean_droplet" "web" {
 declare its own [provider requirements](https://www.terraform.io/docs/language/providers/requirements.html). See the [module development documentation](https://www.terraform.io/docs/language/modules/develop/providers.html) for additional information.
 
 -> **Note for Agent Data Services** The provider has no resource for Agent
-Data Services data-plane tokens. Tokens are secrets, and managing them with
-Terraform would store them in state. Create them with the DigitalOcean API when
-a client needs one.
+Data Services data-plane tokens. The API returns a token's `access_token` only
+once, when the token is created, so Terraform could never read it back or
+detect changes. Create tokens with [doctl](https://docs.digitalocean.com/reference/doctl/)
+or [godo](https://github.com/digitalocean/godo) when a client needs one.
 
 ## Argument Reference
 
