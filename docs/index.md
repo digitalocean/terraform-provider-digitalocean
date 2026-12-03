@@ -40,6 +40,11 @@ resource "digitalocean_droplet" "web" {
 -> **Note for Module Developers** Although provider configurations are shared between modules, each module must
 declare its own [provider requirements](https://www.terraform.io/docs/language/providers/requirements.html). See the [module development documentation](https://www.terraform.io/docs/language/modules/develop/providers.html) for additional information.
 
+-> **Note for Agent Data Services** The provider has no resource for Agent
+Data Services data-plane tokens. Tokens are secrets, and managing them with
+Terraform would store them in state. Create them with the DigitalOcean API when
+a client needs one.
+
 ## Argument Reference
 
 The following arguments are supported:

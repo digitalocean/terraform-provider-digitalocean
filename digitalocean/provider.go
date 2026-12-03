@@ -5,6 +5,7 @@ import (
 
 	"github.com/digitalocean/terraform-provider-digitalocean/digitalocean/account"
 	"github.com/digitalocean/terraform-provider-digitalocean/digitalocean/actiongateway"
+	"github.com/digitalocean/terraform-provider-digitalocean/digitalocean/ads"
 	"github.com/digitalocean/terraform-provider-digitalocean/digitalocean/agentplatform"
 	"github.com/digitalocean/terraform-provider-digitalocean/digitalocean/app"
 	"github.com/digitalocean/terraform-provider-digitalocean/digitalocean/byoipprefix"
@@ -113,6 +114,9 @@ func Provider() *schema.Provider {
 			"digitalocean_action_gateway_provider_credential":          actiongateway.DataSourceDigitalOceanActionGatewayProviderCredential(),
 			"digitalocean_action_gateway_providers":                    actiongateway.DataSourceDigitalOceanActionGatewayProviders(),
 			"digitalocean_action_gateway_toolbelt":                     actiongateway.DataSourceDigitalOceanActionGatewayToolbelt(),
+			"digitalocean_ads_plans":                                   ads.DataSourceDigitalOceanADSPlans(),
+			"digitalocean_ads_workspace":                               ads.DataSourceDigitalOceanADSWorkspace(),
+			"digitalocean_ads_workspaces":                              ads.DataSourceDigitalOceanADSWorkspaces(),
 			"digitalocean_app":                                         app.DataSourceDigitalOceanApp(),
 			"digitalocean_byoip_prefix_resources":                      byoipprefix.DataSourceDigitalOceanBYOIPPrefixResources(),
 			"digitalocean_byoip_prefix":                                byoipprefix.DataSourceDigitalOceanBYOIPPrefix(),
@@ -200,6 +204,7 @@ func Provider() *schema.Provider {
 			"digitalocean_action_gateway_mcp_server":                      actiongateway.ResourceDigitalOceanActionGatewayMCPServer(),
 			"digitalocean_action_gateway_provider_credential":             actiongateway.ResourceDigitalOceanActionGatewayProviderCredential(),
 			"digitalocean_action_gateway_toolbelt":                        actiongateway.ResourceDigitalOceanActionGatewayToolbelt(),
+			"digitalocean_ads_workspace":                                  ads.ResourceDigitalOceanADSWorkspace(),
 			"digitalocean_app":                                            app.ResourceDigitalOceanApp(),
 			"digitalocean_byoip_prefix":                                   byoipprefix.ResourceBYOIPPrefix(),
 			"digitalocean_certificate":                                    certificate.ResourceDigitalOceanCertificate(),
