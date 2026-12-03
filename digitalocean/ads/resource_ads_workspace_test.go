@@ -62,7 +62,7 @@ func TestAccDigitalOceanADSWorkspace_RejectsUnservedRegion(t *testing.T) {
 		Steps: []resource.TestStep{
 			{
 				Config:      fmt.Sprintf(testAccADSWorkspaceConfig_Basic, "nyc3", acceptance.RandomTestName()),
-				ExpectError: regexp.MustCompile(`Error creating ADS workspace in nyc3`),
+				ExpectError: regexp.MustCompile(`(?s)Error creating ADS workspace in nyc3.*(404.*could not be\s+routed|400.*not in the plans\s+catalog)`),
 			},
 		},
 	})
