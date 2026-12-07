@@ -88,8 +88,35 @@ func ResourceDigitalOceanADSDataFlow() *schema.Resource {
 			Update: schema.DefaultTimeout(30 * time.Minute),
 			Delete: schema.DefaultTimeout(30 * time.Minute),
 		},
-		Schema: s,
+		CustomizeDiff: customizeDataFlowDiff,
+		Schema:        s,
 	}
+}
+
+// customizeDataFlowDiff marks the attributes an in-place update changes as
+// unknown. Left alone, the plan carries their prior values forward and any
+// expression reading them after apply sees the pre-update value.
+func customizeDataFlowDiff(_ context.Context, d *schema.ResourceDiff, _ interface{}) error {
+	if d.Id() == "" {
+		return nil
+	}
+	// HasChange ignores DiffSuppressFunc, so compare the manifests as JSON.
+	oldManifest, newManifest := d.GetChange("manifest")
+	manifestChanged := !structure.SuppressJsonDiff("manifest", oldManifest.(string), newManifest.(string), nil)
+
+	var keys []string
+	if manifestChanged || d.HasChanges("desired_replicas", "max_replicas") {
+		keys = append(keys, "state", "desired_state", "last_error", "updated_at")
+	}
+	if manifestChanged {
+		keys = append(keys, "spec", "tarball_requested", "tarball_attached")
+	}
+	for _, k := range keys {
+		if err := d.SetNewComputed(k); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func dataFlowLocation(d *schema.ResourceData) (region, workspace string) {
@@ -169,9 +196,14 @@ func resourceDigitalOceanADSDataFlowCreate(ctx context.Context, d *schema.Resour
 	case resp.Upload != nil:
 		diags = append(diags, pendingTarballWarning(d.Id()))
 	case manifestNamesTarball(manifest):
-		if _, err := waitForDataFlowState(ctx, client, req.Region, req.Workspace, d.Id(), dataFlowStateActive, d.Timeout(schema.TimeoutCreate)); err != nil {
+		df, err := waitForDataFlowState(ctx, client, req.Region, req.Workspace, d.Id(), dataFlowStateActive, d.Timeout(schema.TimeoutCreate))
+		if err != nil {
 			return diag.Errorf("Error waiting for ADS data flow (%s) to become active: %s", d.Id(), err)
 		}
+		if err := setDataFlowAttributes(d, df); err != nil {
+			return diag.FromErr(err)
+		}
+		return diags
 	}
 
 	return append(diags, resourceDigitalOceanADSDataFlowRead(ctx, d, meta)...)
@@ -220,8 +252,15 @@ func resourceDigitalOceanADSDataFlowUpdate(ctx context.Context, d *schema.Resour
 	}
 
 	if d.HasChanges("desired_replicas", "max_replicas") {
-		if err := updateDataFlowReplicas(ctx, client, d, region, workspace, timeout); err != nil {
+		observed, err := updateDataFlowReplicas(ctx, client, d, region, workspace, timeout)
+		if err != nil {
 			return diag.Errorf("Error updating replicas of ADS data flow (%s): %s", d.Id(), err)
+		}
+		if observed != nil {
+			if err := setDataFlowAttributes(d, observed); err != nil {
+				return append(diags, diag.FromErr(err)...)
+			}
+			return diags
 		}
 	}
 
@@ -267,7 +306,9 @@ func patchDataFlowManifest(ctx context.Context, client *godo.Client, region, wor
 // updateDataFlowReplicas maps replica changes onto the API: 0 pauses through
 // PATCH, leaving 0 resumes through the resume action, and any other change
 // scales through PATCH. Scaling and pausing require an active data flow.
-func updateDataFlowReplicas(ctx context.Context, client *godo.Client, d *schema.ResourceData, region, workspace string, timeout time.Duration) error {
+// Pause and resume return the data flow their wait observed; a plain scale
+// does not wait and returns nil.
+func updateDataFlowReplicas(ctx context.Context, client *godo.Client, d *schema.ResourceData, region, workspace string, timeout time.Duration) (*godo.ADSDataFlow, error) {
 	oldDesired, newDesired := d.GetChange("desired_replicas")
 	from, to := oldDesired.(int), newDesired.(int)
 	maxChanged := d.HasChange("max_replicas")
@@ -290,40 +331,47 @@ func updateDataFlowReplicas(ctx context.Context, client *godo.Client, d *schema.
 	case to == 0 && from != 0:
 		if maxChanged {
 			if err := scale(nil, maxReplicas); err != nil {
-				return err
+				return nil, err
 			}
 		}
 		zero := int32(0)
 		if err := scale(&zero, 0); err != nil {
-			return err
+			return nil, err
 		}
-		_, err := waitForDataFlowState(ctx, client, region, workspace, d.Id(), dataFlowStatePaused, timeout)
-		return err
+		return waitForDataFlowState(ctx, client, region, workspace, d.Id(), dataFlowStatePaused, timeout)
 
 	case from == 0 && to > 0:
 		err := retryOnConflict(ctx, timeout, func() (*godo.Response, error) {
 			return client.ADS.ResumeDataFlow(ctx, region, workspace, d.Id())
 		})
 		if err != nil {
-			return err
+			return nil, err
 		}
 		df, err := waitForDataFlowState(ctx, client, region, workspace, d.Id(), dataFlowStateActive, timeout)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if int(df.DesiredReplicas) == to && !maxChanged {
-			return nil
+			return df, nil
 		}
 		desired := int32(to)
-		return scale(&desired, maxReplicas)
+		if err := scale(&desired, maxReplicas); err != nil {
+			return nil, err
+		}
+		// The resume wait saw the stored count, so wait for the API to
+		// report the scale rather than record the earlier observation.
+		return waitForDataFlow(ctx, client, region, workspace, d.Id(), func(df *godo.ADSDataFlow) bool {
+			return df.State == dataFlowStateActive && int(df.DesiredReplicas) == to &&
+				(!maxChanged || df.MaxReplicas == maxReplicas)
+		}, timeout)
 
 	case to == 0:
 		// Still paused; a max_replicas change cannot apply until resumed.
-		return fmt.Errorf("max_replicas cannot change while the data flow is paused; resume it first")
+		return nil, fmt.Errorf("max_replicas cannot change while the data flow is paused; resume it first")
 
 	default:
 		desired := int32(to)
-		return scale(&desired, maxReplicas)
+		return nil, scale(&desired, maxReplicas)
 	}
 }
 

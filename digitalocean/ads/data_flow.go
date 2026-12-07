@@ -258,18 +258,28 @@ func retryOnConflict(ctx context.Context, timeout time.Duration, fn func() (*god
 // waitForDataFlowState polls until the data flow reaches target. `failed`
 // stops the wait with the API's last_error.
 func waitForDataFlowState(ctx context.Context, client *godo.Client, region, workspace, id, target string, timeout time.Duration) (*godo.ADSDataFlow, error) {
+	return waitForDataFlow(ctx, client, region, workspace, id, func(df *godo.ADSDataFlow) bool {
+		return df.State == target
+	}, timeout)
+}
+
+// waitForDataFlow polls until ready accepts the data flow and returns that
+// observation. A GET issued right after the wait can still answer with the
+// earlier state, so callers record the returned data flow instead of reading
+// again.
+func waitForDataFlow(ctx context.Context, client *godo.Client, region, workspace, id string, ready func(*godo.ADSDataFlow) bool, timeout time.Duration) (*godo.ADSDataFlow, error) {
 	conf := &retry.StateChangeConf{
 		Pending: []string{"waiting"},
-		Target:  []string{target},
+		Target:  []string{"ready"},
 		Refresh: func() (interface{}, string, error) {
 			df, _, err := client.ADS.GetDataFlow(ctx, region, workspace, id)
 			if err != nil {
 				return nil, "", err
 			}
-			switch df.State {
-			case target:
-				return df, target, nil
-			case dataFlowStateFailed:
+			if ready(df) {
+				return df, "ready", nil
+			}
+			if df.State == dataFlowStateFailed {
 				return df, df.State, fmt.Errorf("data flow %s failed: %s", id, df.LastError)
 			}
 			return df, "waiting", nil

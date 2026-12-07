@@ -108,6 +108,16 @@ func newFakeDataFlowAPI(t *testing.T, current map[string]interface{}) (*fakeData
 			t.Errorf("error decoding patch body: %s", err)
 		}
 		f.patches = append(f.patches, body)
+		// The API keeps the pre-pause count, so only a positive scale or a
+		// max change moves the stored replicas.
+		if f.current != nil {
+			if v, ok := body["desired_replicas"].(float64); ok && v > 0 {
+				f.current["desired_replicas"] = v
+			}
+			if v, ok := body["max_replicas"].(float64); ok {
+				f.current["max_replicas"] = v
+			}
+		}
 		writeJSON(t, w, http.StatusOK, f.patchResp)
 	})
 	for _, action := range []string{"pause", "resume", "restart"} {
@@ -129,6 +139,14 @@ func newFakeDataFlowAPI(t *testing.T, current map[string]interface{}) (*fakeData
 		}
 		w.WriteHeader(f.deleteCode)
 	})
+	return f, mux
+}
+
+// newFakeDataFlowAPIWithQueue answers the first GETs from queue and every
+// later GET with current, which models a read that lags behind the API.
+func newFakeDataFlowAPIWithQueue(t *testing.T, current map[string]interface{}, queue ...map[string]interface{}) (*fakeDataFlowAPI, *http.ServeMux) {
+	f, mux := newFakeDataFlowAPI(t, current)
+	f.queue = queue
 	return f, mux
 }
 
@@ -176,6 +194,94 @@ func applyDataFlowUpdate(t *testing.T, mux *http.ServeMux, state *terraform.Inst
 		t.Fatalf("expected an in-place update, got %v", diff.Attributes)
 	}
 	return r.Apply(ctx, state, diff, meta)
+}
+
+func planDataFlow(t *testing.T, state *terraform.InstanceState, cfg map[string]interface{}) *terraform.InstanceDiff {
+	t.Helper()
+	_, mux := newFakeDataFlowAPI(t, dataFlowBody(dataFlowStateActive, 2))
+	diff, err := ResourceDigitalOceanADSDataFlow().Diff(context.Background(), state, terraform.NewResourceConfigRaw(cfg), newTestMeta(t, mux))
+	if err != nil {
+		t.Fatalf("error planning: %s", err)
+	}
+	return diff
+}
+
+func newDataFlowStateWithStatus(manifest, desired, maxReplicas string) *terraform.InstanceState {
+	s := newDataFlowState(manifest, desired, maxReplicas)
+	for k, v := range map[string]string{
+		"state":             dataFlowStateActive,
+		"desired_state":     "running",
+		"last_error":        "",
+		"updated_at":        "2026-12-01T00:00:00Z",
+		"spec":              `{"name":"orders"}`,
+		"tarball_requested": "",
+		"tarball_attached":  "",
+	} {
+		s.Attributes[k] = v
+	}
+	return s
+}
+
+func requireComputed(t *testing.T, diff *terraform.InstanceDiff, want, notWant []string) {
+	t.Helper()
+	if diff == nil {
+		t.Fatal("expected a plan, got none")
+	}
+	for _, k := range want {
+		if a, ok := diff.Attributes[k]; !ok || !a.NewComputed {
+			t.Errorf("%s should be known after apply, got %+v", k, diff.Attributes[k])
+		}
+	}
+	for _, k := range notWant {
+		if a, ok := diff.Attributes[k]; ok && a.NewComputed {
+			t.Errorf("%s should keep its prior value, got known after apply", k)
+		}
+	}
+}
+
+func TestResourceDigitalOceanADSDataFlow_planReplicaChangeMarksStatusUnknown(t *testing.T) {
+	t.Parallel()
+	tests := map[string]struct {
+		state map[string]interface{}
+		from  string
+	}{
+		"pause":  {state: map[string]interface{}{"desired_replicas": 0}, from: "2"},
+		"resume": {state: map[string]interface{}{"desired_replicas": 2}, from: "0"},
+		"scale":  {state: map[string]interface{}{"desired_replicas": 3}, from: "2"},
+		"max":    {state: map[string]interface{}{"max_replicas": 6}, from: "2"},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			diff := planDataFlow(t, newDataFlowStateWithStatus(testManifest, tc.from, "4"), dataFlowConfig(tc.state))
+			requireComputed(t, diff,
+				[]string{"state", "desired_state", "last_error", "updated_at"},
+				[]string{"spec", "tarball_requested", "tarball_attached", "created_at"})
+		})
+	}
+}
+
+func TestResourceDigitalOceanADSDataFlow_planManifestChangeMarksSpecUnknown(t *testing.T) {
+	t.Parallel()
+	changed := `{"name":"orders","image_ref":"registry.example.com/orders:1","config":{"batch":20,"topic":"orders"}}`
+	diff := planDataFlow(t, newDataFlowStateWithStatus(testManifest, "2", "4"), dataFlowConfig(map[string]interface{}{"manifest": changed}))
+	requireComputed(t, diff,
+		[]string{"state", "desired_state", "last_error", "updated_at", "spec", "tarball_requested", "tarball_attached"},
+		[]string{"created_at"})
+}
+
+func TestResourceDigitalOceanADSDataFlow_planNoChangeKeepsStatus(t *testing.T) {
+	t.Parallel()
+	reordered := `{"config":{"topic":"orders","batch":10},"image_ref":"registry.example.com/orders:1","name":"orders"}`
+	for name, manifest := range map[string]string{"same": testManifest, "reordered": reordered} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			diff := planDataFlow(t, newDataFlowStateWithStatus(testManifest, "2", "4"), dataFlowConfig(map[string]interface{}{"manifest": manifest, "desired_replicas": 2}))
+			if diff != nil && !diff.Empty() {
+				t.Errorf("expected no changes, got %v", diff.Attributes)
+			}
+		})
+	}
 }
 
 func TestMergePatch(t *testing.T) {
@@ -355,6 +461,27 @@ func TestResourceDigitalOceanADSDataFlow_createWaitsForTarball(t *testing.T) {
 	}
 }
 
+// A GET right after the wait can answer with the pre-create state; the state
+// the wait observed must be the one recorded.
+func TestResourceDigitalOceanADSDataFlow_createIgnoresStaleReadAfterWait(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f, mux := newFakeDataFlowAPI(t, dataFlowBody(dataFlowStateProvisioning, 1))
+	f.queue = []map[string]interface{}{dataFlowBody(dataFlowStateProvisioning, 1), dataFlowBody(dataFlowStateActive, 1)}
+	meta := newTestMeta(t, mux)
+
+	r := ResourceDigitalOceanADSDataFlow()
+	diff, err := r.Diff(ctx, nil, terraform.NewResourceConfigRaw(dataFlowConfig(map[string]interface{}{"manifest": testTarballManifest})), meta)
+	if err != nil {
+		t.Fatalf("error planning create: %s", err)
+	}
+	state, diags := r.Apply(ctx, nil, diff, meta)
+	requireNoErrors(t, diags)
+	if got := r.Data(state).Get("state"); got != dataFlowStateActive {
+		t.Errorf("state = %v, expected active as observed by the wait", got)
+	}
+}
+
 func TestResourceDigitalOceanADSDataFlow_createFailed(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -470,6 +597,62 @@ func TestResourceDigitalOceanADSDataFlow_updatePause(t *testing.T) {
 	}
 	if state.Attributes["desired_replicas"] != "0" {
 		t.Errorf("desired_replicas = %s, expected 0 while paused", state.Attributes["desired_replicas"])
+	}
+}
+
+// A GET right after the pause wait can answer with the pre-pause state; the
+// recorded state must stay paused with desired_replicas 0.
+func TestResourceDigitalOceanADSDataFlow_updatePauseIgnoresStaleReadAfterWait(t *testing.T) {
+	t.Parallel()
+	pausedBody := dataFlowBody(dataFlowStatePaused, 2)
+	pausedBody["desired_state"] = dataFlowDesiredPaused
+	_, mux := newFakeDataFlowAPIWithQueue(t, dataFlowBody(dataFlowStateActive, 2), pausedBody)
+
+	state, diags := applyDataFlowUpdate(t, mux, newDataFlowState(testManifest, "2", "4"), dataFlowConfig(map[string]interface{}{"desired_replicas": 0}))
+	requireNoErrors(t, diags)
+
+	if state.Attributes["state"] != dataFlowStatePaused {
+		t.Errorf("state = %q, expected paused as observed by the wait", state.Attributes["state"])
+	}
+	if state.Attributes["desired_replicas"] != "0" {
+		t.Errorf("desired_replicas = %s, expected 0 while paused", state.Attributes["desired_replicas"])
+	}
+}
+
+// A GET right after the resume wait can answer with the pre-resume state; the
+// recorded state must be active with the stored replica count.
+func TestResourceDigitalOceanADSDataFlow_updateResumeIgnoresStaleReadAfterWait(t *testing.T) {
+	t.Parallel()
+	_, mux := newFakeDataFlowAPIWithQueue(t, dataFlowBody(dataFlowStatePaused, 2), dataFlowBody(dataFlowStateActive, 2))
+
+	state, diags := applyDataFlowUpdate(t, mux, newDataFlowState(testManifest, "0", "4"), dataFlowConfig(map[string]interface{}{"desired_replicas": 2}))
+	requireNoErrors(t, diags)
+
+	if state.Attributes["state"] != dataFlowStateActive {
+		t.Errorf("state = %q, expected active as observed by the wait", state.Attributes["state"])
+	}
+	if state.Attributes["desired_replicas"] != "2" {
+		t.Errorf("desired_replicas = %s, expected 2", state.Attributes["desired_replicas"])
+	}
+}
+
+// After resume and scale, a stale GET can still report the pre-scale count;
+// the update must wait for the new count instead of recording the old one.
+func TestResourceDigitalOceanADSDataFlow_updateResumeThenScaleWaitsForReplicas(t *testing.T) {
+	t.Parallel()
+	f, mux := newFakeDataFlowAPIWithQueue(t, dataFlowBody(dataFlowStateActive, 2),
+		dataFlowBody(dataFlowStateActive, 2), // resume wait: active at the stored count
+		dataFlowBody(dataFlowStateActive, 2), // stale read after the scale
+	)
+
+	state, diags := applyDataFlowUpdate(t, mux, newDataFlowState(testManifest, "0", "4"), dataFlowConfig(map[string]interface{}{"desired_replicas": 3}))
+	requireNoErrors(t, diags)
+
+	if len(f.patches) != 1 || f.patches[0]["desired_replicas"] != float64(3) {
+		t.Errorf("expected one scale to 3, got %v", f.patches)
+	}
+	if state.Attributes["state"] != dataFlowStateActive || state.Attributes["desired_replicas"] != "3" {
+		t.Errorf("state=%q desired_replicas=%s, expected active and 3", state.Attributes["state"], state.Attributes["desired_replicas"])
 	}
 }
 
