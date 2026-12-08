@@ -40,6 +40,12 @@ resource "digitalocean_droplet" "web" {
 -> **Note for Module Developers** Although provider configurations are shared between modules, each module must
 declare its own [provider requirements](https://www.terraform.io/docs/language/providers/requirements.html). See the [module development documentation](https://www.terraform.io/docs/language/modules/develop/providers.html) for additional information.
 
+-> **Note for Agent Data Services** The provider has no resource for Agent
+Data Services data-plane tokens. The API returns a token's `access_token` only
+once, when the token is created, so Terraform could never read it back or
+detect changes. Create tokens with [doctl](https://docs.digitalocean.com/reference/doctl/)
+or [godo](https://github.com/digitalocean/godo) when a client needs one.
+
 ## Argument Reference
 
 The following arguments are supported:
