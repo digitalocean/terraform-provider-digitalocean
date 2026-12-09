@@ -18,6 +18,7 @@ import (
 	"github.com/digitalocean/terraform-provider-digitalocean/digitalocean/dropletautoscale"
 	"github.com/digitalocean/terraform-provider-digitalocean/digitalocean/firewall"
 	"github.com/digitalocean/terraform-provider-digitalocean/digitalocean/image"
+	"github.com/digitalocean/terraform-provider-digitalocean/digitalocean/insights"
 	"github.com/digitalocean/terraform-provider-digitalocean/digitalocean/kubernetes"
 	"github.com/digitalocean/terraform-provider-digitalocean/digitalocean/loadbalancer"
 	"github.com/digitalocean/terraform-provider-digitalocean/digitalocean/microvm"
@@ -110,6 +111,7 @@ func Provider() *schema.Provider {
 			"digitalocean_account":                                     account.DataSourceDigitalOceanAccount(),
 			"digitalocean_action_gateway_connection":                   actiongateway.DataSourceDigitalOceanActionGatewayConnection(),
 			"digitalocean_action_gateway_endpoint":                     actiongateway.DataSourceDigitalOceanActionGatewayEndpoint(),
+			"digitalocean_action_gateway_provider_credential":          actiongateway.DataSourceDigitalOceanActionGatewayProviderCredential(),
 			"digitalocean_action_gateway_providers":                    actiongateway.DataSourceDigitalOceanActionGatewayProviders(),
 			"digitalocean_action_gateway_toolbelt":                     actiongateway.DataSourceDigitalOceanActionGatewayToolbelt(),
 			"digitalocean_app":                                         app.DataSourceDigitalOceanApp(),
@@ -197,6 +199,7 @@ func Provider() *schema.Provider {
 			"digitalocean_action_gateway_connection":                      actiongateway.ResourceDigitalOceanActionGatewayConnection(),
 			"digitalocean_action_gateway_endpoint":                        actiongateway.ResourceDigitalOceanActionGatewayEndpoint(),
 			"digitalocean_action_gateway_mcp_server":                      actiongateway.ResourceDigitalOceanActionGatewayMCPServer(),
+			"digitalocean_action_gateway_provider_credential":             actiongateway.ResourceDigitalOceanActionGatewayProviderCredential(),
 			"digitalocean_action_gateway_toolbelt":                        actiongateway.ResourceDigitalOceanActionGatewayToolbelt(),
 			"digitalocean_app":                                            app.ResourceDigitalOceanApp(),
 			"digitalocean_byoip_prefix":                                   byoipprefix.ResourceBYOIPPrefix(),
@@ -240,6 +243,8 @@ func Provider() *schema.Provider {
 			"digitalocean_microvm_checkpoint":                             microvm.ResourceDigitalOceanMicroVMCheckpoint(),
 			"digitalocean_microvm_ingress":                                microvm.ResourceDigitalOceanMicroVMIngress(),
 			"digitalocean_monitor_alert":                                  monitoring.ResourceDigitalOceanMonitorAlert(),
+			"digitalocean_insights_log_export_destination":                insights.ResourceDigitalOceanInsightsLogExportDestination(),
+			"digitalocean_insights_log_export_policy":                     insights.ResourceDigitalOceanInsightsLogExportPolicy(),
 			"digitalocean_project":                                        project.ResourceDigitalOceanProject(),
 			"digitalocean_project_resources":                              project.ResourceDigitalOceanProjectResources(),
 			"digitalocean_record":                                         domain.ResourceDigitalOceanRecord(),
