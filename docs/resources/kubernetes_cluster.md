@@ -181,6 +181,7 @@ The following arguments are supported:
 * `surge_upgrade` - (Optional) Enable/disable surge upgrades for a cluster. Default: true
 * `ha` - (Optional) Enable/disable the high availability control plane for a cluster. Once enabled for a cluster, high availability cannot be disabled. Default: true (for 1.36.0 and later)
 * `isolated_workers` - (Optional) Enable/disable isolated worker nodes for the cluster. When enabled, each worker node runs on dedicated hardware. This can only be set at creation time. The cluster's VPC must have a NAT gateway attached. Default: false
+* `max_pods_per_node` - (Optional) The maximum number of pods per worker node. Supported values are `110`, `220` and `450`. This can only be set at creation time; changing it forces a new cluster to be created. Default: 110
 * `gpu_operator_ready` - (Optional) Enable/disable launching GPU nodes in the cluster with images without GPU drivers, allowing GPU operators to manage drivers. Mutually exclusive with other GPU-related cluster options, such as `nvidia_gpu_dra_driver` and `amd_gpu_dra_driver`. Default: false
 * `insights` - (Optional) Block containing the Insights telemetry the cluster opts in to. This can only be set when the cluster is created and is not returned by the API, so changes made after creation (or after importing the cluster) are ignored.
   - `logs` - (Optional) Boolean flag indicating whether the cluster's logs are sent to Insights. Setting this to `false` records an explicit opt-out. If not specified, the API does not record an opt-in and defaults to `false`.
@@ -245,6 +246,7 @@ In addition to the arguments listed above, the following additional attributes a
 * `updated_at` - The date and time when the Kubernetes cluster was last updated.
 * `auto_upgrade` - A boolean value indicating whether the cluster will be automatically upgraded to new patch releases during its maintenance window.
 * `isolated_workers` - A boolean value indicating whether the cluster has isolated worker nodes enabled.
+* `max_pods_per_node` - The maximum number of pods per worker node.
 * `gpu_operator_ready` - A boolean value indicating whether GPU nodes in the cluster are launched with images without GPU drivers, allowing GPU operators to manage drivers.
 * `kube_config.0` - A representation of the Kubernetes cluster's kubeconfig with the following attributes. Empty when `sso.required` is `true`:
   - `raw_config` - The full contents of the Kubernetes cluster's kubeconfig file.
