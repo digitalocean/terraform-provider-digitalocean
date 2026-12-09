@@ -111,6 +111,12 @@ func customizeDataFlowDiff(_ context.Context, d *schema.ResourceDiff, _ interfac
 	if manifestChanged {
 		keys = append(keys, "spec", "tarball_requested", "tarball_attached")
 	}
+	// An unconfigured max_replicas is whatever the API derives from the count.
+	if d.HasChange("desired_replicas") {
+		if v, diags := d.GetRawConfigAt(cty.GetAttrPath("max_replicas")); !diags.HasError() && v.IsNull() {
+			keys = append(keys, "max_replicas")
+		}
+	}
 	for _, k := range keys {
 		if err := d.SetNewComputed(k); err != nil {
 			return err
@@ -206,6 +212,8 @@ func resourceDigitalOceanADSDataFlowCreate(ctx context.Context, d *schema.Resour
 		return diags
 	}
 
+	// A manifest without a tarball stays pending after create, so there is
+	// no active state to wait for.
 	return append(diags, resourceDigitalOceanADSDataFlowRead(ctx, d, meta)...)
 }
 
@@ -311,8 +319,13 @@ func patchDataFlowManifest(ctx context.Context, client *godo.Client, region, wor
 func updateDataFlowReplicas(ctx context.Context, client *godo.Client, d *schema.ResourceData, region, workspace string, timeout time.Duration) (*godo.ADSDataFlow, error) {
 	oldDesired, newDesired := d.GetChange("desired_replicas")
 	from, to := oldDesired.(int), newDesired.(int)
-	maxChanged := d.HasChange("max_replicas")
-	maxReplicas := int32(d.Get("max_replicas").(int))
+	// 0 omits max_replicas from the PATCH. When it is not configured, state
+	// holds the last computed value, which may be below the new count.
+	var maxReplicas int32
+	if d.HasChange("max_replicas") {
+		maxReplicas = int32(d.Get("max_replicas").(int))
+	}
+	maxChanged := maxReplicas > 0
 
 	scale := func(desired *int32, upper int32) error {
 		return retryOnConflict(ctx, timeout, func() (*godo.Response, error) {
@@ -401,8 +414,11 @@ func resourceDigitalOceanADSDataFlowImport(_ context.Context, d *schema.Resource
 	if len(parts) != 3 || parts[0] == "" || parts[1] == "" || parts[2] == "" {
 		return nil, fmt.Errorf("import ID must be in the form 'region,workspace_id,id', got %q", d.Id())
 	}
-	d.Set("region", parts[0])
-	d.Set("workspace_id", parts[1])
+	for k, v := range map[string]string{"region": parts[0], "workspace_id": parts[1]} {
+		if err := d.Set(k, v); err != nil {
+			return nil, err
+		}
+	}
 	d.SetId(parts[2])
 	return []*schema.ResourceData{d}, nil
 }

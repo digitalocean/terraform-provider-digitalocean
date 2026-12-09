@@ -177,14 +177,21 @@ func setWorkspaceAttributes(d *schema.ResourceData, ws *godo.ADSWorkspace) error
 		return fmt.Errorf("cannot set attributes from nil workspace")
 	}
 	d.SetId(ws.UUID)
-	if ws.Region != "" {
-		d.Set("region", ws.Region)
+	values := map[string]interface{}{
+		"name":                ws.Name,
+		"query_instance_size": ws.QueryInstanceSize,
+		"status":              ws.Status,
+		"query_endpoint":      ws.QueryEndpoint,
+		"owner_uuid":          ws.OwnerUUID,
 	}
-	d.Set("name", ws.Name)
-	d.Set("query_instance_size", ws.QueryInstanceSize)
-	d.Set("status", ws.Status)
-	d.Set("query_endpoint", ws.QueryEndpoint)
-	d.Set("owner_uuid", ws.OwnerUUID)
+	if ws.Region != "" {
+		values["region"] = ws.Region
+	}
+	for k, v := range values {
+		if err := d.Set(k, v); err != nil {
+			return fmt.Errorf("error setting %s: %w", k, err)
+		}
+	}
 	return nil
 }
 

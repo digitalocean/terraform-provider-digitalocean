@@ -77,7 +77,8 @@ func sweepADSWorkspaces(region string) error {
 
 	for _, ws := range testWorkspaces(client, region) {
 		log.Printf("[DEBUG] Destroying ADS workspace %s (%s)", ws.Name, ws.UUID)
-		if _, err := client.ADS.DeleteWorkspace(context.Background(), region, ws.UUID); err != nil {
+		resp, err := client.ADS.DeleteWorkspace(context.Background(), region, ws.UUID)
+		if err != nil && !isNotFound(resp) {
 			return err
 		}
 	}

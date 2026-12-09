@@ -105,11 +105,13 @@ func resourceDigitalOceanADSWorkspaceDelete(ctx context.Context, d *schema.Resou
 // resourceDigitalOceanADSWorkspaceImport accepts a "region,uuid" import ID
 // because every workspace API call is addressed by region.
 func resourceDigitalOceanADSWorkspaceImport(_ context.Context, d *schema.ResourceData, _ interface{}) ([]*schema.ResourceData, error) {
-	parts := strings.SplitN(d.Id(), ",", 2)
+	parts := strings.Split(d.Id(), ",")
 	if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
 		return nil, fmt.Errorf("import ID must be in the form 'region,uuid', got %q", d.Id())
 	}
-	d.Set("region", parts[0])
+	if err := d.Set("region", parts[0]); err != nil {
+		return nil, err
+	}
 	d.SetId(parts[1])
 	return []*schema.ResourceData{d}, nil
 }

@@ -100,9 +100,16 @@ func workspaceSecretID(region, workspace, key string) string {
 // workspaceSecretData returns the properties to put, from `data` or from the
 // raw config for `data_wo`. Errors never include values.
 func workspaceSecretData(d *schema.ResourceData) (map[string]string, error) {
-	if v, ok := d.GetOk("data"); ok {
-		out := map[string]string{}
-		for k, val := range v.(map[string]interface{}) {
+	// GetOk reports data = {} as unset, so also check the config.
+	raw, diags := d.GetRawConfigAt(cty.GetAttrPath("data"))
+	dataConfigured := !diags.HasError() && raw.IsKnown() && !raw.IsNull()
+	if _, ok := d.GetOk("data"); ok || dataConfigured {
+		v := d.Get("data").(map[string]interface{})
+		if len(v) == 0 {
+			return nil, fmt.Errorf("data must contain at least one property")
+		}
+		out := make(map[string]string, len(v))
+		for k, val := range v {
 			out[k] = val.(string)
 		}
 		return out, nil
@@ -227,8 +234,10 @@ func resourceDigitalOceanADSWorkspaceSecretImport(_ context.Context, d *schema.R
 	if len(parts) != 3 || parts[0] == "" || parts[1] == "" || parts[2] == "" {
 		return nil, fmt.Errorf("import ID must be in the form 'region,workspace_id,key', got %q", d.Id())
 	}
-	d.Set("region", parts[0])
-	d.Set("workspace_id", parts[1])
-	d.Set("key", parts[2])
+	for k, v := range map[string]string{"region": parts[0], "workspace_id": parts[1], "key": parts[2]} {
+		if err := d.Set(k, v); err != nil {
+			return nil, err
+		}
+	}
 	return []*schema.ResourceData{d}, nil
 }

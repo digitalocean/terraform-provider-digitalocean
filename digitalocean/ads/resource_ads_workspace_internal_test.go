@@ -348,7 +348,7 @@ func TestResourceADSWorkspaceImport_rejectsMalformedID(t *testing.T) {
 	t.Parallel()
 
 	r := ResourceDigitalOceanADSWorkspace()
-	for _, id := range []string{testWorkspaceUUID, "mem1,", "," + testWorkspaceUUID, ""} {
+	for _, id := range []string{testWorkspaceUUID, "mem1,", "," + testWorkspaceUUID, "", "mem1," + testWorkspaceUUID + ",extra"} {
 		_, err := r.Importer.StateContext(context.Background(), r.Data(&terraform.InstanceState{ID: id}), nil)
 		if err == nil || !strings.Contains(err.Error(), "region,uuid") {
 			t.Errorf("import ID %q: expected a 'region,uuid' format error, got %v", id, err)

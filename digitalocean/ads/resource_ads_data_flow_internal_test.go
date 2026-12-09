@@ -697,6 +697,77 @@ func TestResourceDigitalOceanADSDataFlow_updateScale(t *testing.T) {
 	}
 }
 
+func dataFlowRawConfig(attrs map[string]cty.Value) cty.Value {
+	values := map[string]cty.Value{
+		"region":       cty.StringVal("mem1"),
+		"workspace_id": cty.StringVal(testWorkspaceUUID),
+		"manifest":     cty.StringVal(testManifest),
+	}
+	for k, v := range attrs {
+		values[k] = v
+	}
+	return testRawConfig(ResourceDigitalOceanADSDataFlow(), values)
+}
+
+// Without max_replicas in the config, state holds the last computed value; it
+// must not be sent back as the upper bound for the new count.
+func TestResourceDigitalOceanADSDataFlow_updateScaleOmitsUnconfiguredMax(t *testing.T) {
+	t.Parallel()
+	for name, from := range map[string]string{"scale": "1", "resume then scale": "0"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f, mux := newFakeDataFlowAPI(t, dataFlowBody(dataFlowStateActive, 1))
+			prior := newDataFlowState(testManifest, from, "1")
+			prior.RawConfig = dataFlowRawConfig(map[string]cty.Value{"desired_replicas": cty.NumberIntVal(3)})
+
+			state, diags := applyDataFlowUpdate(t, mux, prior, dataFlowConfig(map[string]interface{}{"desired_replicas": 3}))
+			requireNoErrors(t, diags)
+
+			if len(f.patches) != 1 || f.patches[0]["desired_replicas"] != float64(3) {
+				t.Fatalf("expected one scale to 3, got %v", f.patches)
+			}
+			if v, ok := f.patches[0]["max_replicas"]; ok {
+				t.Errorf("max_replicas = %v sent, expected it omitted", v)
+			}
+			if state.Attributes["max_replicas"] != "4" {
+				t.Errorf("max_replicas = %s, expected 4 from the API", state.Attributes["max_replicas"])
+			}
+		})
+	}
+}
+
+func TestResourceDigitalOceanADSDataFlow_planReplicaChangeMarksUnconfiguredMaxUnknown(t *testing.T) {
+	t.Parallel()
+	tests := map[string]struct {
+		cfg         map[string]interface{}
+		raw         map[string]cty.Value
+		wantUnknown bool
+	}{
+		"max unset": {
+			cfg:         map[string]interface{}{"desired_replicas": 3},
+			raw:         map[string]cty.Value{"desired_replicas": cty.NumberIntVal(3)},
+			wantUnknown: true,
+		},
+		"max set": {
+			cfg: map[string]interface{}{"desired_replicas": 3, "max_replicas": 6},
+			raw: map[string]cty.Value{"desired_replicas": cty.NumberIntVal(3), "max_replicas": cty.NumberIntVal(6)},
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			prior := newDataFlowStateWithStatus(testManifest, "1", "1")
+			prior.RawConfig = dataFlowRawConfig(tc.raw)
+			diff := planDataFlow(t, prior, dataFlowConfig(tc.cfg))
+			if tc.wantUnknown {
+				requireComputed(t, diff, []string{"max_replicas"}, nil)
+			} else {
+				requireComputed(t, diff, nil, []string{"max_replicas"})
+			}
+		})
+	}
+}
+
 func TestResourceDigitalOceanADSDataFlow_updateMaxWhilePaused(t *testing.T) {
 	t.Parallel()
 	f, mux := newFakeDataFlowAPI(t, dataFlowBody(dataFlowStatePaused, 2))

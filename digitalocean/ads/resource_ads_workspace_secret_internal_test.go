@@ -214,6 +214,32 @@ func TestResourceDigitalOceanADSWorkspaceSecret_dataWriteOnlyInvalid(t *testing.
 	}
 }
 
+func TestResourceDigitalOceanADSWorkspaceSecret_emptyData(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	mux := http.NewServeMux()
+	mux.HandleFunc("PUT "+testSecretPath, func(w http.ResponseWriter, r *http.Request) {
+		t.Error("unexpected put for empty data")
+	})
+	meta := newTestMeta(t, mux)
+
+	r := ResourceDigitalOceanADSWorkspaceSecret()
+	diff, err := r.Diff(ctx, nil, terraform.NewResourceConfigRaw(secretConfig(map[string]interface{}{
+		"data": map[string]interface{}{},
+	})), meta)
+	if err != nil {
+		t.Fatalf("error planning create: %s", err)
+	}
+	diff.RawConfig = testRawConfig(r, map[string]cty.Value{
+		"region":       cty.StringVal("mem1"),
+		"workspace_id": cty.StringVal(testWorkspaceUUID),
+		"key":          cty.StringVal(testSecretKey),
+		"data":         cty.MapValEmpty(cty.String),
+	})
+	_, diags := r.Apply(ctx, nil, diff, meta)
+	requireErrorContaining(t, diags, "data must contain at least one property")
+}
+
 func newSecretState(data map[string]string) *terraform.InstanceState {
 	attrs := map[string]string{
 		"id":           "mem1," + testWorkspaceUUID + "," + testSecretKey,

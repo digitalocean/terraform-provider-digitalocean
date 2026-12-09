@@ -88,8 +88,12 @@ func dataSourceDigitalOceanADSWorkspaceRead(ctx context.Context, d *schema.Resou
 		}
 		user, password = creds.User, creds.Password
 	}
-	d.Set("query_user", user)
-	d.Set("query_password", password)
+	if err := d.Set("query_user", user); err != nil {
+		return diag.Errorf("error setting query_user: %s", err)
+	}
+	if err := d.Set("query_password", password); err != nil {
+		return diag.Errorf("error setting query_password: %s", err)
+	}
 	return nil
 }
 
