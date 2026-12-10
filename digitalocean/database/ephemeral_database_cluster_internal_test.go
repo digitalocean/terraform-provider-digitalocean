@@ -73,3 +73,45 @@ func TestPopulateDatabaseClusterEphemeralModel(t *testing.T) {
 		t.Fatalf("expected UI URI to contain credentials, got %q", got)
 	}
 }
+
+func TestPopulateDatabaseClusterEphemeralModelPrivatePassword(t *testing.T) {
+	tests := []struct {
+		name            string
+		privatePassword string
+		expected        string
+	}{
+		{name: "uses private connection password", privatePassword: "private-secret", expected: "doadmin:private-secret@"},
+		{name: "falls back to public password", privatePassword: "", expected: "doadmin:secret@"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			database := &godo.Database{
+				EngineSlug: "pg",
+				Connection: &godo.DatabaseConnection{
+					Host:     "public.example.com",
+					Port:     25060,
+					User:     "doadmin",
+					Password: "secret",
+					URI:      "postgres://doadmin:secret@public.example.com:25060/defaultdb?sslmode=require",
+				},
+				PrivateConnection: &godo.DatabaseConnection{
+					Host:     "private.example.com",
+					Port:     25060,
+					User:     "doadmin",
+					Password: tt.privatePassword,
+					URI:      "postgres://doadmin@private.example.com:25060/defaultdb?sslmode=require",
+				},
+			}
+
+			var data databaseClusterEphemeralModel
+			if err := populateDatabaseClusterEphemeralModel(&data, database); err != nil {
+				t.Fatalf("unexpected error: %s", err)
+			}
+
+			if got := data.PrivateURI.ValueString(); !strings.Contains(got, tt.expected) {
+				t.Fatalf("expected private URI to contain %q, got %q", tt.expected, got)
+			}
+		})
+	}
+}

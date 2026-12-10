@@ -221,7 +221,12 @@ func populateDatabaseClusterEphemeralModel(data *databaseClusterEphemeralModel, 
 	if database.PrivateConnection != nil {
 		data.PrivateHost = stringValueOrNull(database.PrivateConnection.Host)
 
-		privateURI, err := buildDBConnectionURIWithPassword(database.PrivateConnection, database.EngineSlug, password)
+		privatePassword := password
+		if database.PrivateConnection.Password != "" {
+			privatePassword = database.PrivateConnection.Password
+		}
+
+		privateURI, err := buildDBConnectionURIWithPassword(database.PrivateConnection, database.EngineSlug, privatePassword)
 		if err != nil {
 			return fmt.Errorf("building private connection URI: %w", err)
 		}
