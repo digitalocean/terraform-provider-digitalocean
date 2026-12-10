@@ -103,6 +103,11 @@ func (r *clusterCredentialsEphemeralResource) Configure(_ context.Context, req e
 }
 
 func (r *clusterCredentialsEphemeralResource) Open(ctx context.Context, req ephemeral.OpenRequest, resp *ephemeral.OpenResponse) {
+	if r.client == nil {
+		resp.Diagnostics.AddError("Provider not configured", "The DigitalOcean provider client is nil.")
+		return
+	}
+
 	var data clusterCredentialsModel
 	resp.Diagnostics.Append(req.Config.Get(ctx, &data)...)
 	if resp.Diagnostics.HasError() {
