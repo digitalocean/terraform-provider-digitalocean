@@ -709,28 +709,73 @@ func dataFlowRawConfig(attrs map[string]cty.Value) cty.Value {
 	return testRawConfig(ResourceDigitalOceanADSDataFlow(), values)
 }
 
-// Without max_replicas in the config, state holds the last computed value; it
-// must not be sent back as the upper bound for the new count.
-func TestResourceDigitalOceanADSDataFlow_updateScaleOmitsUnconfiguredMax(t *testing.T) {
+// The API keeps its stored max and rejects a count above it, so an
+// unconfigured max below the new count is raised to the count.
+func TestResourceDigitalOceanADSDataFlow_updateScaleRaisesUnconfiguredMax(t *testing.T) {
 	t.Parallel()
 	for name, from := range map[string]string{"scale": "1", "resume then scale": "0"} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			f, mux := newFakeDataFlowAPI(t, dataFlowBody(dataFlowStateActive, 1))
+			current := dataFlowBody(dataFlowStateActive, 1)
+			current["max_replicas"] = 1
+			f, mux := newFakeDataFlowAPI(t, current)
 			prior := newDataFlowState(testManifest, from, "1")
 			prior.RawConfig = dataFlowRawConfig(map[string]cty.Value{"desired_replicas": cty.NumberIntVal(3)})
 
 			state, diags := applyDataFlowUpdate(t, mux, prior, dataFlowConfig(map[string]interface{}{"desired_replicas": 3}))
 			requireNoErrors(t, diags)
 
-			if len(f.patches) != 1 || f.patches[0]["desired_replicas"] != float64(3) {
-				t.Fatalf("expected one scale to 3, got %v", f.patches)
+			if len(f.patches) != 1 || f.patches[0]["desired_replicas"] != float64(3) || f.patches[0]["max_replicas"] != float64(3) {
+				t.Fatalf("expected one scale to desired 3, max 3, got %v", f.patches)
+			}
+			if state.Attributes["max_replicas"] != "3" {
+				t.Errorf("max_replicas = %s, expected 3", state.Attributes["max_replicas"])
+			}
+		})
+	}
+}
+
+// max_replicas is left out when the new count fits under the current max, or
+// when the user set max_replicas and did not change it.
+func TestResourceDigitalOceanADSDataFlow_updateScaleKeepsMax(t *testing.T) {
+	t.Parallel()
+	tests := map[string]struct {
+		from, oldMax string
+		to           int
+		raw          map[string]cty.Value
+		cfg          map[string]interface{}
+	}{
+		"unconfigured, within max": {
+			from: "2", to: 3, oldMax: "4",
+			raw: map[string]cty.Value{"desired_replicas": cty.NumberIntVal(3)},
+			cfg: map[string]interface{}{"desired_replicas": 3},
+		},
+		"unconfigured, scale down": {
+			from: "3", to: 1, oldMax: "3",
+			raw: map[string]cty.Value{"desired_replicas": cty.NumberIntVal(1)},
+			cfg: map[string]interface{}{"desired_replicas": 1},
+		},
+		"configured and unchanged": {
+			from: "1", to: 3, oldMax: "2",
+			raw: map[string]cty.Value{"desired_replicas": cty.NumberIntVal(3), "max_replicas": cty.NumberIntVal(2)},
+			cfg: map[string]interface{}{"desired_replicas": 3, "max_replicas": 2},
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f, mux := newFakeDataFlowAPI(t, dataFlowBody(dataFlowStateActive, 1))
+			prior := newDataFlowState(testManifest, tc.from, tc.oldMax)
+			prior.RawConfig = dataFlowRawConfig(tc.raw)
+
+			_, diags := applyDataFlowUpdate(t, mux, prior, dataFlowConfig(tc.cfg))
+			requireNoErrors(t, diags)
+
+			if len(f.patches) != 1 || f.patches[0]["desired_replicas"] != float64(tc.to) {
+				t.Fatalf("expected one scale to %d, got %v", tc.to, f.patches)
 			}
 			if v, ok := f.patches[0]["max_replicas"]; ok {
 				t.Errorf("max_replicas = %v sent, expected it omitted", v)
-			}
-			if state.Attributes["max_replicas"] != "4" {
-				t.Errorf("max_replicas = %s, expected 4 from the API", state.Attributes["max_replicas"])
 			}
 		})
 	}

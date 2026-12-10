@@ -71,7 +71,7 @@ func ResourceDigitalOceanADSDataFlow() *schema.Resource {
 		Type:         schema.TypeInt,
 		Optional:     true,
 		Computed:     true,
-		Description:  "Upper bound on replicas. Defaults to desired_replicas.",
+		Description:  "Upper bound on replicas. When not set, it defaults to desired_replicas and is raised to match whenever desired_replicas goes above it.",
 		ValidateFunc: validation.IntAtLeast(1),
 	}
 
@@ -319,11 +319,16 @@ func patchDataFlowManifest(ctx context.Context, client *godo.Client, region, wor
 func updateDataFlowReplicas(ctx context.Context, client *godo.Client, d *schema.ResourceData, region, workspace string, timeout time.Duration) (*godo.ADSDataFlow, error) {
 	oldDesired, newDesired := d.GetChange("desired_replicas")
 	from, to := oldDesired.(int), newDesired.(int)
-	// 0 omits max_replicas from the PATCH. When it is not configured, state
-	// holds the last computed value, which may be below the new count.
+	// 0 omits max_replicas from the PATCH. The API keeps its stored max and
+	// rejects a count above it, so an unconfigured max is raised to the count.
 	var maxReplicas int32
 	if d.HasChange("max_replicas") {
 		maxReplicas = int32(d.Get("max_replicas").(int))
+	}
+	if raw, diags := d.GetRawConfigAt(cty.GetAttrPath("max_replicas")); !diags.HasError() && raw.IsNull() {
+		if oldMax, _ := d.GetChange("max_replicas"); to > oldMax.(int) {
+			maxReplicas = int32(to)
+		}
 	}
 	maxChanged := maxReplicas > 0
 

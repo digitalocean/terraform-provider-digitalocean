@@ -69,8 +69,10 @@ The following arguments are supported:
   - Set it to `0` to pause the data flow; Terraform waits until it is `paused`.
   - Set it back to a positive number to resume; Terraform waits until it is
     `active`, then scales if needed.
-* `max_replicas` - (Optional) The upper bound on replicas. Defaults to
-  `desired_replicas`. It cannot change while the data flow is paused.
+* `max_replicas` - (Optional) The upper bound on replicas. When not set, it
+  defaults to `desired_replicas` and is raised to match whenever
+  `desired_replicas` goes above it. It cannot change while the data flow is
+  paused.
 
 ## Attributes Reference
 
