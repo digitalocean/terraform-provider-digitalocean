@@ -2,6 +2,9 @@ package digitalocean
 
 import (
 	"context"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -9,6 +12,7 @@ import (
 
 	"github.com/aws/aws-sdk-go/aws/session"
 	"github.com/hashicorp/terraform-plugin-go/tfprotov5"
+	"github.com/hashicorp/terraform-plugin-go/tftypes"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
@@ -39,6 +43,104 @@ func TestProviderServer_schemasMatch(t *testing.T) {
 	for _, d := range resp.Diagnostics {
 		if d.Severity == tfprotov5.DiagnosticSeverityError {
 			t.Errorf("%s: %s", d.Summary, d.Detail)
+		}
+	}
+}
+
+func TestProviderServer_databaseEphemeralResources(t *testing.T) {
+	ctx := context.Background()
+
+	providerServer, err := ProviderServer(ctx)
+	if err != nil {
+		t.Fatalf("err: %s", err)
+	}
+
+	resp, err := providerServer().GetProviderSchema(ctx, &tfprotov5.GetProviderSchemaRequest{})
+	if err != nil {
+		t.Fatalf("err: %s", err)
+	}
+	for _, d := range resp.Diagnostics {
+		if d.Severity == tfprotov5.DiagnosticSeverityError {
+			t.Fatalf("%s: %s", d.Summary, d.Detail)
+		}
+	}
+
+	for _, name := range []string{"digitalocean_database_user", "digitalocean_database_cluster"} {
+		if _, ok := resp.EphemeralResourceSchemas[name]; !ok {
+			t.Fatalf("%s ephemeral resource is not registered", name)
+		}
+	}
+}
+
+func TestProviderServer_ephemeralResourcesUseSDKProviderClient(t *testing.T) {
+	ctx := context.Background()
+
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"user":{"name":"app","role":"normal","password":"secret"}}`)
+	}))
+	defer api.Close()
+
+	providerServer, err := ProviderServer(ctx)
+	if err != nil {
+		t.Fatalf("err: %s", err)
+	}
+	server := providerServer()
+
+	schemas, err := server.GetProviderSchema(ctx, &tfprotov5.GetProviderSchemaRequest{})
+	if err != nil {
+		t.Fatalf("err: %s", err)
+	}
+
+	configResp, err := server.ConfigureProvider(ctx, &tfprotov5.ConfigureProviderRequest{
+		Config: testDynamicValue(t, schemas.Provider, map[string]tftypes.Value{
+			"token":        tftypes.NewValue(tftypes.String, "12345"),
+			"api_endpoint": tftypes.NewValue(tftypes.String, api.URL),
+		}),
+	})
+	if err != nil {
+		t.Fatalf("err: %s", err)
+	}
+	checkNoErrorDiagnostics(t, configResp.Diagnostics)
+
+	openResp, err := server.OpenEphemeralResource(ctx, &tfprotov5.OpenEphemeralResourceRequest{
+		TypeName: "digitalocean_database_user",
+		Config: testDynamicValue(t, schemas.EphemeralResourceSchemas["digitalocean_database_user"], map[string]tftypes.Value{
+			"cluster_id": tftypes.NewValue(tftypes.String, "cluster-id"),
+			"name":       tftypes.NewValue(tftypes.String, "app"),
+		}),
+	})
+	if err != nil {
+		t.Fatalf("err: %s", err)
+	}
+	checkNoErrorDiagnostics(t, openResp.Diagnostics)
+}
+
+func testDynamicValue(t *testing.T, s *tfprotov5.Schema, values map[string]tftypes.Value) *tfprotov5.DynamicValue {
+	t.Helper()
+
+	objectType := s.ValueType().(tftypes.Object)
+	attributes := make(map[string]tftypes.Value, len(objectType.AttributeTypes))
+	for name, attributeType := range objectType.AttributeTypes {
+		attributes[name] = tftypes.NewValue(attributeType, nil)
+	}
+	for name, value := range values {
+		attributes[name] = value
+	}
+
+	dynamicValue, err := tfprotov5.NewDynamicValue(objectType, tftypes.NewValue(objectType, attributes))
+	if err != nil {
+		t.Fatalf("err: %s", err)
+	}
+	return &dynamicValue
+}
+
+func checkNoErrorDiagnostics(t *testing.T, diags []*tfprotov5.Diagnostic) {
+	t.Helper()
+
+	for _, d := range diags {
+		if d.Severity == tfprotov5.DiagnosticSeverityError {
+			t.Fatalf("%s: %s", d.Summary, d.Detail)
 		}
 	}
 }
