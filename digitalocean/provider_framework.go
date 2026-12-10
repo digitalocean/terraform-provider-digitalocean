@@ -106,6 +106,8 @@ func (p *frameworkProvider) DataSources(_ context.Context) []func() datasource.D
 func ProviderServer(ctx context.Context) (func() tfprotov5.ProviderServer, error) {
 	sdkProvider := Provider()
 
+	// The SDKv2 provider must be listed first: servers are configured in order,
+	// and the framework provider reads the SDKv2 provider's Meta() in Configure.
 	muxServer, err := tf5muxserver.NewMuxServer(ctx,
 		sdkProvider.GRPCProvider,
 		providerserver.NewProtocol5(NewFrameworkProvider(sdkProvider)),
