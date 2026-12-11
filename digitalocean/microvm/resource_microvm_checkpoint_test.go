@@ -73,6 +73,78 @@ func TestAccDigitalOceanMicroVMCheckpoint_Restore(t *testing.T) {
 	})
 }
 
+func TestAccDigitalOceanMicroVMCheckpoint_FromImage(t *testing.T) {
+	name := acceptance.RandomTestName()
+	restoredName := acceptance.RandomTestName("restored")
+	resourceName := "digitalocean_microvm_checkpoint.foobar"
+	var firstID string
+
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:          func() { acceptance.TestAccPreCheck(t) },
+		ProviderFactories: acceptance.TestAccProviderFactories,
+		CheckDestroy: resource.ComposeTestCheckFunc(
+			testAccCheckMicroVMDestroy,
+			testAccCheckMicroVMCheckpointDestroy,
+		),
+		Steps: []resource.TestStep{
+			{
+				Config: fmt.Sprintf(testAccMicroVMCheckpointConfig_FromImage, name, testMicroVMOCIRef) +
+					fmt.Sprintf(testAccMicroVMConfig_FromCheckpoint, restoredName),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(resourceName, "oci_ref", testMicroVMOCIRef),
+					resource.TestCheckResourceAttr(resourceName, "source.0.oci_ref", testMicroVMOCIRef),
+					resource.TestCheckResourceAttr(resourceName, "microvm_id", ""),
+					resource.TestCheckResourceAttr(resourceName, "region", testMicroVMRegion),
+					resource.TestCheckResourceAttr(resourceName, "size.0.cpu", "2"),
+					resource.TestCheckResourceAttr(resourceName, "size.0.memory", "4096"),
+					resource.TestCheckResourceAttr(resourceName, "status", string(godo.MicroVMCheckpointStatusAvailable)),
+					testAccCaptureMicroVMCheckpointID(resourceName, &firstID),
+					testAccCheckMicroVMExists("digitalocean_microvm.restored"),
+					resource.TestCheckResourceAttr("digitalocean_microvm.restored", "current_state", string(godo.MicroVMStateRunning)),
+				),
+			},
+			{
+				Config: fmt.Sprintf(testAccMicroVMCheckpointConfig_FromImage, name, testMicroVMOCIRefAlt),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(resourceName, "oci_ref", testMicroVMOCIRefAlt),
+					resource.TestCheckResourceAttr(resourceName, "status", string(godo.MicroVMCheckpointStatusAvailable)),
+					testAccCheckMicroVMCheckpointReplaced(resourceName, &firstID),
+				),
+			},
+			{
+				ResourceName:            resourceName,
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateVerifyIgnore: []string{"source.0.registry_credential"},
+			},
+		},
+	})
+}
+
+func testAccCaptureMicroVMCheckpointID(name string, id *string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		rs, ok := s.RootModule().Resources[name]
+		if !ok {
+			return fmt.Errorf("not found: %s", name)
+		}
+		*id = rs.Primary.ID
+		return nil
+	}
+}
+
+func testAccCheckMicroVMCheckpointReplaced(name string, previousID *string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		rs, ok := s.RootModule().Resources[name]
+		if !ok {
+			return fmt.Errorf("not found: %s", name)
+		}
+		if rs.Primary.ID == *previousID {
+			return fmt.Errorf("expected %s to be replaced, but its ID is still %s", name, *previousID)
+		}
+		return nil
+	}
+}
+
 func testAccCheckMicroVMCheckpointDestroy(s *terraform.State) error {
 	client := acceptance.TestAccProvider.Meta().(*config.CombinedConfig).GodoClient()
 
@@ -112,6 +184,22 @@ resource "digitalocean_microvm" "foobar" {
 resource "digitalocean_microvm_checkpoint" "foobar" {
   microvm_id = digitalocean_microvm.foobar.id
   name       = "%s"
+}
+`
+
+const testAccMicroVMCheckpointConfig_FromImage = `
+resource "digitalocean_microvm_checkpoint" "foobar" {
+  name   = "%s"
+  region = "nyc3"
+
+  size {
+    cpu    = 2
+    memory = 4096
+  }
+
+  source {
+    oci_ref = "%s"
+  }
 }
 `
 
