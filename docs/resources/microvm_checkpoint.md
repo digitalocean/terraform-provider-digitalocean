@@ -55,7 +55,7 @@ resource "digitalocean_microvm_checkpoint" "app" {
     oci_ref = "registry.example.com/app:v1"
 
     registry_credential {
-      username = "robot"
+      username    = "robot"
       password_wo = var.registry_password
     }
   }
