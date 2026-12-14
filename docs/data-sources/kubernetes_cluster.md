@@ -28,6 +28,7 @@ provider "kubernetes" {
 The following arguments are supported:
 
 * `name` - (Required) The name of Kubernetes cluster.
+* `kubeconfig_expire_seconds` - (Optional) The duration in seconds that credentials minted for this cluster will be valid. Defaults to 7 days (604800) when unset or 0. The value applies whenever the provider fetches new credentials; changing it does not immediately re-mint valid credentials.
 
 ## Attributes Reference
 
