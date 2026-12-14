@@ -895,11 +895,18 @@ func setKubeConfig(client *godo.Client, cluster *godo.KubernetesCluster, d *sche
 	}
 	if expiresAt.IsZero() || expiresAt.Before(time.Now()) {
 		expireSeconds := d.Get("kubeconfig_expire_seconds").(int)
+		requestExpireSeconds := expireSeconds
+		if requestExpireSeconds == 0 {
+			requestExpireSeconds = 604800
+		}
 		creds, _, err := client.Kubernetes.GetCredentials(context.Background(), cluster.ID, &godo.KubernetesClusterCredentialsGetRequest{
-			ExpirySeconds: &expireSeconds,
+			ExpirySeconds: &requestExpireSeconds,
 		})
 		if err != nil {
 			return diag.Errorf("Unable to fetch Kubernetes credentials: %s", err)
+		}
+		if err := d.Set("kubeconfig_expire_seconds", expireSeconds); err != nil {
+			return diag.FromErr(err)
 		}
 		d.Set("kube_config", flattenCredentials(cluster.Name, cluster.RegionSlug, creds))
 	}

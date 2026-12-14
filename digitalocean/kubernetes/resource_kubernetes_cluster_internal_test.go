@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/digitalocean/godo"
 	"github.com/digitalocean/terraform-provider-digitalocean/digitalocean/config"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 )
@@ -57,6 +58,95 @@ func startSSORequiredClusterAPI(t *testing.T, credentialsGets *atomic.Int32) *co
 	}
 
 	return client
+}
+
+func TestSetKubeConfigExpireSeconds(t *testing.T) {
+	tests := []struct {
+		name       string
+		configured bool
+		value      int
+		wantAPI    int
+		wantState  int
+	}{
+		{name: "configured", configured: true, value: 3600, wantAPI: 3600, wantState: 3600},
+		{name: "explicit zero", configured: true, value: 0, wantAPI: 604800, wantState: 0},
+		{name: "unset", wantAPI: 604800, wantState: 0},
+	}
+
+	schemas := map[string]map[string]*schema.Schema{
+		"resource":    ResourceDigitalOceanKubernetesCluster().Schema,
+		"data source": DataSourceDigitalOceanKubernetesCluster().Schema,
+	}
+
+	for schemaName, resourceSchema := range schemas {
+		for _, tt := range tests {
+			t.Run(schemaName+"/"+tt.name, func(t *testing.T) {
+				var expirySeconds string
+				requests := 0
+				mux := http.NewServeMux()
+				server := httptest.NewServer(mux)
+				t.Cleanup(server.Close)
+
+				mux.HandleFunc("/v2/kubernetes/clusters/"+testClusterID+"/credentials", func(w http.ResponseWriter, r *http.Request) {
+					requests++
+					expirySeconds = r.URL.Query().Get("expiry_seconds")
+					w.Header().Set("Content-Type", "application/json")
+					fmt.Fprintf(w, `{"server":"https://example.com","token":"test-token","expires_at":%q}`, time.Now().Add(time.Hour).UTC().Format(time.RFC3339))
+				})
+
+				cfg := &config.Config{
+					Token:            "test-token",
+					APIEndpoint:      server.URL,
+					HTTPRetryMax:     1,
+					HTTPRetryWaitMin: 0.01,
+					HTTPRetryWaitMax: 0.01,
+				}
+				client, err := cfg.Client()
+				if err != nil {
+					t.Fatalf("error building client: %s", err)
+				}
+
+				values := map[string]interface{}{}
+				if tt.configured {
+					values["kubeconfig_expire_seconds"] = tt.value
+				}
+				d := schema.TestResourceDataRaw(t, resourceSchema, values)
+				cluster := &godo.KubernetesCluster{ID: testClusterID, Name: "test-cluster", RegionSlug: "ams3"}
+
+				if diags := setKubeConfig(client.GodoClient(), cluster, d); diags.HasError() {
+					t.Fatalf("setKubeConfig returned error: %v", diags)
+				}
+				if got, want := expirySeconds, fmt.Sprint(tt.wantAPI); got != want {
+					t.Errorf("expiry_seconds = %q, expected %q", got, want)
+				}
+				if got := d.Get("kubeconfig_expire_seconds").(int); got != tt.wantState {
+					t.Errorf("kubeconfig_expire_seconds = %d, expected %d", got, tt.wantState)
+				}
+
+				if diags := setKubeConfig(client.GodoClient(), cluster, d); diags.HasError() {
+					t.Fatalf("setKubeConfig with valid credentials returned error: %v", diags)
+				}
+				if requests != 1 {
+					t.Fatalf("credentials requests with valid credentials = %d, expected 1", requests)
+				}
+
+				kubeConfig := d.Get("kube_config").([]interface{})[0].(map[string]interface{})
+				kubeConfig["expires_at"] = "2020-01-01T00:00:00Z"
+				if err := d.Set("kube_config", []interface{}{kubeConfig}); err != nil {
+					t.Fatalf("error expiring kube_config: %s", err)
+				}
+				if diags := setKubeConfig(client.GodoClient(), cluster, d); diags.HasError() {
+					t.Fatalf("setKubeConfig with expired credentials returned error: %v", diags)
+				}
+				if requests != 2 {
+					t.Fatalf("credentials requests after expiry = %d, expected 2", requests)
+				}
+				if got, want := expirySeconds, fmt.Sprint(tt.wantAPI); got != want {
+					t.Errorf("re-mint expiry_seconds = %q, expected %q", got, want)
+				}
+			})
+		}
+	}
 }
 
 func TestKubernetesClusterReadSSORequired(t *testing.T) {
