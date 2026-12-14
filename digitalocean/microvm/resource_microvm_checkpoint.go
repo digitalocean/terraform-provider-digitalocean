@@ -9,6 +9,7 @@ import (
 
 	"github.com/digitalocean/godo"
 	"github.com/digitalocean/terraform-provider-digitalocean/digitalocean/config"
+	"github.com/hashicorp/go-cty/cty"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/retry"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
@@ -27,8 +28,8 @@ func ResourceDigitalOceanMicroVMCheckpoint() *schema.Resource {
 		Description:  "ID of the running MicroVM to checkpoint. Exactly one of microvm_id or source must be set.",
 		ValidateFunc: validation.NoZeroValues,
 	}
-	// The block is not ForceNew so that rotating the registry password does
-	// not replace the checkpoint; oci_ref inside it is.
+	// The block is not ForceNew so that changing the registry login does not
+	// replace the checkpoint; oci_ref inside it is.
 	recordSchema["source"] = &schema.Schema{
 		Type:         schema.TypeList,
 		Optional:     true,
@@ -57,11 +58,12 @@ func ResourceDigitalOceanMicroVMCheckpoint() *schema.Resource {
 								Description:  "Registry user name",
 								ValidateFunc: validation.NoZeroValues,
 							},
-							"password": {
+							"password_wo": {
 								Type:         schema.TypeString,
 								Required:     true,
 								Sensitive:    true,
-								Description:  "Registry password or token",
+								WriteOnly:    true,
+								Description:  "Registry password or token. Write-only: never stored in state. Requires Terraform 1.11 or later.",
 								ValidateFunc: validation.NoZeroValues,
 							},
 						},
@@ -124,8 +126,8 @@ func ResourceDigitalOceanMicroVMCheckpoint() *schema.Resource {
 	return &schema.Resource{
 		CreateContext: resourceDigitalOceanMicroVMCheckpointCreate,
 		ReadContext:   resourceDigitalOceanMicroVMCheckpointRead,
-		// Only source.0.registry_credential updates in place, and it is used
-		// for the one image pull, so there is nothing to send.
+		// Only source.0.registry_credential.0.username updates in place, and
+		// the login is used for the one image pull, so there is nothing to send.
 		UpdateContext: resourceDigitalOceanMicroVMCheckpointRead,
 		DeleteContext: resourceDigitalOceanMicroVMCheckpointDelete,
 		Importer: &schema.ResourceImporter{
@@ -215,11 +217,14 @@ func resourceDigitalOceanMicroVMCheckpointRead(ctx context.Context, d *schema.Re
 			return diag.Errorf("error setting %s: %s", k, err)
 		}
 	}
-	if cp.OCIRef != "" {
+	// A checkpoint captured from a MicroVM never gets source, even if the API
+	// reports an image for it: source in state there would replace it on
+	// every plan.
+	if cp.OCIRef != "" && cp.MicroVMID == "" {
 		src := map[string]interface{}{"oci_ref": cp.OCIRef}
-		// The API never returns the credential; keep what is in state.
-		if cred, ok := d.GetOk("source.0.registry_credential"); ok {
-			src["registry_credential"] = cred
+		// The API never returns the login; keep the user name from state.
+		if username, ok := d.GetOk("source.0.registry_credential.0.username"); ok {
+			src["registry_credential"] = []interface{}{map[string]interface{}{"username": username}}
 		}
 		if err := d.Set("source", []interface{}{src}); err != nil {
 			return diag.Errorf("error setting source: %s", err)
@@ -242,23 +247,68 @@ func expandCheckpointFromImageRequest(d *schema.ResourceData) (*godo.MicroVMChec
 		return nil, fmt.Errorf("size is required when source is set")
 	}
 	if _, ok := d.GetOk("source.0.registry_credential"); ok {
+		password, diags := registryPassword(d)
+		if diags.HasError() {
+			return nil, fmt.Errorf("reading source.0.registry_credential.0.password_wo: %v", diags)
+		}
 		req.Source.RegistryCredential = &godo.MicroVMRegistryCredential{
 			Username: d.Get("source.0.registry_credential.0.username").(string),
-			Password: d.Get("source.0.registry_credential.0.password").(string),
+			Password: password,
 		}
 	}
 	return req, nil
 }
 
+// registryPassword reads password_wo from the raw config, because write-only
+// values never reach state or ResourceData.
+func registryPassword(d *schema.ResourceData) (string, diag.Diagnostics) {
+	path := cty.GetAttrPath("source").IndexInt(0).
+		GetAttr("registry_credential").IndexInt(0).
+		GetAttr("password_wo")
+	v, diags := d.GetRawConfigAt(path)
+	if diags.HasError() || v.IsNull() || !v.IsKnown() {
+		return "", diags
+	}
+	return v.AsString(), nil
+}
+
 func resourceDigitalOceanMicroVMCheckpointDelete(ctx context.Context, d *schema.ResourceData, meta interface{}) diag.Diagnostics {
 	client := meta.(*config.CombinedConfig).GodoClient()
+	deadline := time.Now().Add(d.Timeout(schema.TimeoutDelete))
 
-	resp, err := client.MicroVMs.DeleteCheckpoint(ctx, d.Id())
+	// The API refuses to delete a checkpoint while it is still being
+	// captured, so let a creating checkpoint settle first.
+	settleConf := &retry.StateChangeConf{
+		Pending: []string{string(godo.MicroVMCheckpointStatusCreating)},
+		Target: []string{
+			string(godo.MicroVMCheckpointStatusAvailable),
+			string(godo.MicroVMCheckpointStatusFailed),
+			string(godo.MicroVMCheckpointStatusDeleting),
+			string(godo.MicroVMCheckpointStatusDeleted),
+		},
+		Refresh:    microVMCheckpointDeleteRefreshFunc(ctx, client, d.Id()),
+		Timeout:    time.Until(deadline),
+		MinTimeout: 3 * time.Second,
+	}
+	settled, err := settleConf.WaitForStateContext(ctx)
 	if err != nil {
-		if resp != nil && resp.StatusCode == http.StatusNotFound {
-			return nil
+		return diag.Errorf("Error waiting for MicroVM checkpoint (%s) to finish creating before delete: %s", d.Id(), err)
+	}
+	cp, found := settled.(*godo.MicroVMCheckpoint)
+	if !found || cp.Status == godo.MicroVMCheckpointStatusDeleted {
+		d.SetId("")
+		return nil
+	}
+
+	if cp.Status != godo.MicroVMCheckpointStatusDeleting {
+		resp, err := client.MicroVMs.DeleteCheckpoint(ctx, d.Id())
+		if err != nil {
+			if resp != nil && resp.StatusCode == http.StatusNotFound {
+				d.SetId("")
+				return nil
+			}
+			return diag.Errorf("Error deleting MicroVM checkpoint: %s", err)
 		}
-		return diag.Errorf("Error deleting MicroVM checkpoint: %s", err)
 	}
 
 	stateConf := &retry.StateChangeConf{
@@ -270,7 +320,7 @@ func resourceDigitalOceanMicroVMCheckpointDelete(ctx context.Context, d *schema.
 		},
 		Target:     []string{string(godo.MicroVMCheckpointStatusDeleted)},
 		Refresh:    microVMCheckpointDeleteRefreshFunc(ctx, client, d.Id()),
-		Timeout:    d.Timeout(schema.TimeoutDelete),
+		Timeout:    time.Until(deadline),
 		MinTimeout: 3 * time.Second,
 	}
 	if _, err := stateConf.WaitForStateContext(ctx); err != nil {

@@ -103,7 +103,10 @@ func (c *Config) Client() (*CombinedConfig, error) {
 	//nolint:staticcheck
 	clientTransport := logging.NewTransport("DigitalOcean", godoClient.HTTPClient.Transport)
 
-	godoClient.HTTPClient.Transport = clientTransport
+	godoClient.HTTPClient.Transport = &unloggedBodyTransport{
+		logged:   clientTransport,
+		unlogged: godoClient.HTTPClient.Transport,
+	}
 
 	if err != nil {
 		return nil, err

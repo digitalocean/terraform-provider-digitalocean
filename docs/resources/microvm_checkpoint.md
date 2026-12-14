@@ -56,7 +56,7 @@ resource "digitalocean_microvm_checkpoint" "app" {
 
     registry_credential {
       username = "robot"
-      password = var.registry_password
+      password_wo = var.registry_password
     }
   }
 }
@@ -79,7 +79,7 @@ The following arguments are supported. Exactly one of `microvm_id` or `source` m
   - `oci_ref` - (Required) The OCI reference of the image. Changing this forces a new checkpoint.
   - `registry_credential` - (Optional) The login for a private image in a registry other than DigitalOcean Container Registry. It is used for the one image pull and is never returned by the API, so changing it does not replace the checkpoint and an imported checkpoint has none.
     - `username` - (Required) The registry user name.
-    - `password` - (Required, Sensitive) The registry password or token.
+    - `password_wo` - (Required, Sensitive, Write-only) The registry password or token. It is sent once when the checkpoint is created and is never stored in the Terraform state or plan. Write-only arguments require Terraform 1.11 or later.
 * `region` - (Optional) The slug of the region to prepare the checkpoint in, such as `nyc3`. Required with `source`, and not allowed with `microvm_id`. Changing this forces a new checkpoint.
 * `size` - (Optional) The size MicroVMs created from the checkpoint get. Required with `source`, and not allowed with `microvm_id`. Changing this forces a new checkpoint.
   - `cpu` - (Required) The number of vCPUs.
