@@ -3,6 +3,7 @@ package digitalocean
 import (
 	"context"
 
+	"github.com/digitalocean/terraform-provider-digitalocean/digitalocean/database"
 	"github.com/digitalocean/terraform-provider-digitalocean/digitalocean/kubernetes"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/ephemeral"
@@ -24,6 +25,11 @@ var (
 // ephemeral resources. It is muxed with the SDKv2 provider by ProviderServer.
 type frameworkProvider struct {
 	sdkProvider *sdkschema.Provider
+}
+
+// NewFrameworkProvider returns the terraform-plugin-framework provider.
+func NewFrameworkProvider(sdkProvider *sdkschema.Provider) provider.Provider {
+	return &frameworkProvider{sdkProvider: sdkProvider}
 }
 
 func (p *frameworkProvider) Metadata(_ context.Context, _ provider.MetadataRequest, resp *provider.MetadataResponse) {
@@ -75,15 +81,18 @@ func (p *frameworkProvider) Schema(_ context.Context, _ provider.SchemaRequest, 
 	}
 }
 
-// Configure reuses the SDKv2 provider's client. terraform-plugin-mux configures
-// servers in order, so the SDKv2 provider is always configured first.
 func (p *frameworkProvider) Configure(_ context.Context, _ provider.ConfigureRequest, resp *provider.ConfigureResponse) {
+	if p.sdkProvider == nil {
+		return
+	}
 	resp.EphemeralResourceData = p.sdkProvider.Meta()
 }
 
 func (p *frameworkProvider) EphemeralResources(_ context.Context) []func() ephemeral.EphemeralResource {
 	return []func() ephemeral.EphemeralResource{
 		kubernetes.NewClusterCredentialsEphemeralResource,
+		database.NewDatabaseUserEphemeralResource,
+		database.NewDatabaseClusterEphemeralResource,
 	}
 }
 
@@ -99,9 +108,11 @@ func (p *frameworkProvider) DataSources(_ context.Context) []func() datasource.D
 func ProviderServer(ctx context.Context) (func() tfprotov5.ProviderServer, error) {
 	sdkProvider := Provider()
 
+	// The SDKv2 provider must be listed first: servers are configured in order,
+	// and the framework provider reads the SDKv2 provider's Meta() in Configure.
 	muxServer, err := tf5muxserver.NewMuxServer(ctx,
 		sdkProvider.GRPCProvider,
-		providerserver.NewProtocol5(&frameworkProvider{sdkProvider: sdkProvider}),
+		providerserver.NewProtocol5(NewFrameworkProvider(sdkProvider)),
 	)
 	if err != nil {
 		return nil, err
