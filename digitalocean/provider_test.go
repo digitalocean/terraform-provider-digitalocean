@@ -47,7 +47,7 @@ func TestProviderServer_schemasMatch(t *testing.T) {
 	}
 }
 
-func TestProviderServer_databaseEphemeralResources(t *testing.T) {
+func TestProviderServer_ephemeralResources(t *testing.T) {
 	ctx := context.Background()
 
 	providerServer, err := ProviderServer(ctx)
@@ -65,7 +65,11 @@ func TestProviderServer_databaseEphemeralResources(t *testing.T) {
 		}
 	}
 
-	for _, name := range []string{"digitalocean_database_user", "digitalocean_database_cluster"} {
+	for _, name := range []string{
+		"digitalocean_kubernetes_cluster_credentials",
+		"digitalocean_database_user",
+		"digitalocean_database_cluster",
+	} {
 		if _, ok := resp.EphemeralResourceSchemas[name]; !ok {
 			t.Fatalf("%s ephemeral resource is not registered", name)
 		}

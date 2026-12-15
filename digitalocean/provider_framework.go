@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/digitalocean/terraform-provider-digitalocean/digitalocean/database"
+	"github.com/digitalocean/terraform-provider-digitalocean/digitalocean/kubernetes"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/ephemeral"
 	"github.com/hashicorp/terraform-plugin-framework/provider"
@@ -89,6 +90,7 @@ func (p *frameworkProvider) Configure(_ context.Context, _ provider.ConfigureReq
 
 func (p *frameworkProvider) EphemeralResources(_ context.Context) []func() ephemeral.EphemeralResource {
 	return []func() ephemeral.EphemeralResource{
+		kubernetes.NewClusterCredentialsEphemeralResource,
 		database.NewDatabaseUserEphemeralResource,
 		database.NewDatabaseClusterEphemeralResource,
 	}
