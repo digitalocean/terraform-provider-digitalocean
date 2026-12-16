@@ -42,12 +42,17 @@ func microVMCheckpointSchema() map[string]*schema.Schema {
 		"microvm_id": {
 			Type:        schema.TypeString,
 			Computed:    true,
-			Description: "ID of the MicroVM the checkpoint was captured from",
+			Description: "ID of the MicroVM the checkpoint was captured from. Empty for a checkpoint prepared from an image.",
 		},
 		"microvm_name": {
 			Type:        schema.TypeString,
 			Computed:    true,
-			Description: "Name of the MicroVM the checkpoint was captured from",
+			Description: "Name of the MicroVM the checkpoint was captured from. Empty for a checkpoint prepared from an image.",
+		},
+		"oci_ref": {
+			Type:        schema.TypeString,
+			Computed:    true,
+			Description: "Image the checkpoint was prepared from. Empty for a checkpoint captured from a MicroVM.",
 		},
 		"name": {
 			Type:        schema.TypeString,
@@ -103,6 +108,11 @@ func microVMCheckpointSchema() map[string]*schema.Schema {
 			Computed:    true,
 			Description: "The creation timestamp for the checkpoint",
 		},
+		"failure_reason": {
+			Type:        schema.TypeString,
+			Computed:    true,
+			Description: "Why the checkpoint failed. Set only when status is CHECKPOINT_FAILED.",
+		},
 	}
 }
 
@@ -112,16 +122,18 @@ func flattenMicroVMCheckpoint(rawRecord, _ interface{}, _ map[string]interface{}
 		return nil, fmt.Errorf("unexpected record type %T", rawRecord)
 	}
 	return map[string]interface{}{
-		"id":           c.ID,
-		"microvm_id":   c.MicroVMID,
-		"microvm_name": c.MicroVMName,
-		"name":         c.Name,
-		"region":       c.Region,
-		"status":       string(c.Status),
-		"size":         flattenSize(c.Size),
-		"memory_bytes": int(c.MemoryBytes),
-		"disk_bytes":   int(c.DiskBytes),
-		"created_at":   c.Created,
+		"id":             c.ID,
+		"microvm_id":     c.MicroVMID,
+		"microvm_name":   c.MicroVMName,
+		"oci_ref":        c.OCIRef,
+		"name":           c.Name,
+		"region":         c.Region,
+		"status":         string(c.Status),
+		"size":           flattenSize(c.Size),
+		"memory_bytes":   int(c.MemoryBytes),
+		"disk_bytes":     int(c.DiskBytes),
+		"created_at":     c.Created,
+		"failure_reason": c.FailureReason,
 	}, nil
 }
 

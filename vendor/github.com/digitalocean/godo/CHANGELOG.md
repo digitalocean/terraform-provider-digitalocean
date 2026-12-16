@@ -1,5 +1,21 @@
 # Change Log
 
+## [1.256.0] - 2026-12-14
+
+- #1283 - @apinonformoso - microvms: add CreateCheckpointFromImage (MDROP-961)
+- #1281 - @mollashammirbaig - feat(sandbox): add keep_alive exec list, attach, and kill
+
+## [1.255.0] - 2026-12-14
+
+- #1287 - @rmahato-code - hosted agents: add Session Upgrade types and methods
+- #1286 - @ddatta-do - fix VPC Subnets godo client
+- #1284 - @mdadhich-do - sandbox: add max_timeout_seconds, expires_at, and Update (PATCH)
+
+## [1.254.0] - 2026-12-10
+
+- #1280 - @abhinavkumar-lang - droplets: add ListPendingReclaim
+- #1278 - @bbatha - action gateway(godo): add endpoint administration fields (AR-4526)
+
 ## [1.253.0] - 2026-12-08
 
 - #1205 - @pyadagiri-do - CON-14753: add MaxPodsPerNode to Kubernetes cluster create and get
