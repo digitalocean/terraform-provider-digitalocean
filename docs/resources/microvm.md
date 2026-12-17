@@ -154,6 +154,7 @@ The following arguments are supported:
   - `enabled` - (Required) Whether the MicroVM pauses after it has been idle for `idle_timeout`. A change forces a new MicroVM.
   - `idle_timeout` - (Optional) How long the MicroVM must be idle before it pauses, as a duration such as `5m` or `30s`. A change is applied in place.
 * `auto_resume` - (Optional) Whether the MicroVM resumes automatically on incoming HTTP traffic. When omitted, the product default (enabled) applies.
+* `privileged` - (Optional) Whether the workload runs under the privileged profile, which an image that runs its own container engine (Docker) needs. When omitted, your team's default applies: privileged when Docker workloads are enabled for the team. Set to `false` to create an unprivileged MicroVM on such a team. Only valid with `source.oci_ref`. This is a create-time option, so a change forces a new MicroVM.
 * `ingress_enabled` - (Optional) Whether the MicroVM is created with a default public ingress URL. Defaults to `true`. Set to `false` to create the MicroVM without a default URL; additional URLs can be added later with the [`digitalocean_microvm_ingress`](microvm_ingress) resource. This is a create-time option, so a change forces a new MicroVM.
 * `tags` - (Optional) A list of tag names to apply to the MicroVM. A change replaces the tag set in place.
 * `egress_policy` - (Optional) An outbound allow list. When omitted, egress is unrestricted; a MicroVM restored from a checkpoint inherits its origin's policy. Only valid with public networking, and a change forces a new MicroVM.

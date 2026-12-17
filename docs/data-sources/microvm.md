@@ -64,6 +64,7 @@ The following attributes are exported:
   - `enabled` - Whether auto-pause is enabled.
   - `idle_timeout` - How long the MicroVM must be idle before it pauses.
 * `auto_resume` - Whether the MicroVM resumes automatically on incoming HTTP traffic.
+* `privileged` - Whether the workload runs under the privileged profile.
 * `tags` - The tags applied to the MicroVM.
 * `egress_policy` - The outbound allow list set at create. Empty when egress is unrestricted:
   - `default_action` - What happens to a destination no rule matches: `deny` or `allow`.

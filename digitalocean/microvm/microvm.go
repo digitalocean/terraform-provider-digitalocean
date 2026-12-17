@@ -8,6 +8,7 @@ import (
 	"github.com/digitalocean/godo"
 	"github.com/digitalocean/terraform-provider-digitalocean/digitalocean/config"
 	"github.com/digitalocean/terraform-provider-digitalocean/digitalocean/tag"
+	"github.com/hashicorp/go-cty/cty"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 )
@@ -205,6 +206,13 @@ func microVMResourceSchema() map[string]*schema.Schema {
 			Computed:    true,
 			ForceNew:    true,
 			Description: "Whether the MicroVM should auto-resume on request. Forces recreation on change: the MicroVMs API has no in-place update path for auto_resume.",
+		},
+		"privileged": {
+			Type:        schema.TypeBool,
+			Optional:    true,
+			Computed:    true,
+			ForceNew:    true,
+			Description: "Whether the workload runs under the privileged profile, which an image that runs its own container engine (Docker) needs. When omitted, the team's default applies: privileged when Docker workloads are enabled for the team. Set to false to create an unprivileged MicroVM on such a team. Only valid with source.oci_ref. This is a create-time option, so a change forces recreation.",
 		},
 		"ingress_enabled": {
 			Type:        schema.TypeBool,
@@ -641,6 +649,7 @@ func setMicroVMAttributes(d *schema.ResourceData, m *godo.MicroVM) error {
 	if m.AutoResume != nil {
 		d.Set("auto_resume", *m.AutoResume)
 	}
+	d.Set("privileged", m.Privileged)
 	if err := d.Set("tags", tag.FlattenTags(m.Tags)); err != nil {
 		return fmt.Errorf("error setting tags: %w", err)
 	}
@@ -648,6 +657,20 @@ func setMicroVMAttributes(d *schema.ResourceData, m *godo.MicroVM) error {
 		return fmt.Errorf("error setting egress_policy: %w", err)
 	}
 	return nil
+}
+
+// expandPrivileged reads `privileged` from the raw config, so that an unset
+// attribute stays nil (the team's default) and an explicit false is sent.
+// d.Get cannot tell the two apart.
+func expandPrivileged(rawConfig cty.Value) *bool {
+	if rawConfig.IsNull() || !rawConfig.IsKnown() || !rawConfig.Type().IsObjectType() || !rawConfig.Type().HasAttribute("privileged") {
+		return nil
+	}
+	v := rawConfig.GetAttr("privileged")
+	if v.IsNull() || !v.IsKnown() {
+		return nil
+	}
+	return godo.PtrTo(v.True())
 }
 
 // flattenMicroVM flattens a godo.MicroVM into the map shape the
@@ -675,6 +698,7 @@ func flattenMicroVM(rawRecord, _ interface{}, _ map[string]interface{}) (map[str
 		"auto_pause":     flattenAutoPause(m.AutoPause),
 		"tags":           tag.FlattenTags(m.Tags),
 		"egress_policy":  flattenEgressPolicy(m.EgressPolicy),
+		"privileged":     m.Privileged,
 	}
 	if m.AutoResume != nil {
 		out["auto_resume"] = *m.AutoResume
