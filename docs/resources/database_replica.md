@@ -68,6 +68,8 @@ In addition to the above arguments, the following attributes are exported:
 * `user` - Username for the replica's default user.
 * `password` - Password for the replica's default user.
 
+~> **Note:** The `uri`, `private_uri`, and `password` attributes are stored in Terraform state. The [`digitalocean_database_replica` ephemeral resource](/providers/digitalocean/digitalocean/latest/docs/ephemeral-resources/database_replica) can read credentials without storing the values it returns, but this resource still stores its own copy of the replica credentials.
+
 ## Import
 
 Database replicas can be imported using the `id` of the source database cluster

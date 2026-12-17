@@ -45,3 +45,5 @@ The following attributes are exported:
 * `mode` - The transaction mode for the connection pool. 
 * `user` - Username for the connection pool's default user.
 * `password` - Password for the connection pool's default user.
+
+~> **Note:** The `uri`, `private_uri`, and `password` attributes are stored in Terraform state. To read credentials without storing them, use the [`digitalocean_database_connection_pool`](/providers/digitalocean/digitalocean/latest/docs/ephemeral-resources/database_connection_pool) ephemeral resource instead of this data source.
