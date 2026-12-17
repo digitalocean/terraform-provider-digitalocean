@@ -53,6 +53,8 @@ In addition to the above arguments, the following attributes are exported:
 * `private_uri` - Same as `uri`, but only accessible from resources within the account and in the same region.
 * `password` - Password for the connection pool's user.
 
+~> **Note:** The `uri`, `private_uri`, and `password` attributes are stored in Terraform state. The [`digitalocean_database_connection_pool` ephemeral resource](/providers/digitalocean/digitalocean/latest/docs/ephemeral-resources/database_connection_pool) can read credentials without storing the values it returns, but this resource still stores its own copy of the connection pool credentials.
+
 ## Import
 
 Database connection pools can be imported using the `id` of the source database cluster

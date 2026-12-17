@@ -69,6 +69,9 @@ func TestProviderServer_ephemeralResources(t *testing.T) {
 		"digitalocean_kubernetes_cluster_credentials",
 		"digitalocean_database_user",
 		"digitalocean_database_cluster",
+		"digitalocean_database_connection_pool",
+		"digitalocean_database_replica",
+		"digitalocean_database_metrics_credentials",
 	} {
 		if _, ok := resp.EphemeralResourceSchemas[name]; !ok {
 			t.Fatalf("%s ephemeral resource is not registered", name)
