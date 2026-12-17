@@ -849,7 +849,10 @@ func setMetricsEndpoints(database *godo.Database, d *schema.ResourceData) error 
 // switches to using a read-only token. All database engines redact the password
 // in that case
 func buildDBConnectionURI(conn *godo.DatabaseConnection, d *schema.ResourceData) (string, error) {
-	return buildDBConnectionURIWithPassword(conn, d.Get("engine").(string), d.Get("password").(string))
+	// Connection pools and replicas have no engine attribute.
+	engine, _ := d.Get("engine").(string)
+	password, _ := d.Get("password").(string)
+	return buildDBConnectionURIWithPassword(conn, engine, password)
 }
 
 func buildDBConnectionURIWithPassword(conn *godo.DatabaseConnection, engineSlug, password string) (string, error) {
