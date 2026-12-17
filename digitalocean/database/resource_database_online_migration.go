@@ -6,6 +6,7 @@ import (
 
 	"github.com/digitalocean/godo"
 	"github.com/digitalocean/terraform-provider-digitalocean/digitalocean/config"
+	"github.com/hashicorp/go-cty/cty"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
@@ -80,9 +81,26 @@ func ResourceDigitalOceanDatabaseOnlineMigration() *schema.Resource {
 							Description: "The default user of the database",
 						},
 						"password": {
-							Type:        schema.TypeString,
-							Required:    true,
-							Description: "The password of the database.",
+							Type:         schema.TypeString,
+							Optional:     true,
+							Sensitive:    true,
+							ExactlyOneOf: []string{"source.0.password", "source.0.password_wo"},
+							Description:  "The password of the database. This value is stored in state; use `password_wo` to avoid that.",
+						},
+						"password_wo": {
+							Type:         schema.TypeString,
+							Optional:     true,
+							Sensitive:    true,
+							WriteOnly:    true,
+							ExactlyOneOf: []string{"source.0.password", "source.0.password_wo"},
+							RequiredWith: []string{"source.0.password_wo_version"},
+							Description:  "The password of the database as a write-only argument that is never stored in state. Requires Terraform 1.11 or later.",
+						},
+						"password_wo_version": {
+							Type:         schema.TypeInt,
+							Optional:     true,
+							RequiredWith: []string{"source.0.password_wo"},
+							Description:  "Version of `password_wo`. Change this value to update the password.",
 						},
 					},
 				},
@@ -112,6 +130,14 @@ func resourceDigitalOceanDatabaseOnlineMigrationStart(ctx context.Context, d *sc
 
 	if v, ok := d.GetOk("source"); ok {
 		opts.Source = expandDBOnlineMigrationSource(v.([]interface{}))
+
+		if opts.Source.Password == "" {
+			password, diags := onlineMigrationSourcePasswordWO(d)
+			if diags.HasError() {
+				return diags
+			}
+			opts.Source.Password = password
+		}
 	}
 
 	migrationID, onlineMigrationStatus := waitForOnlineMigration(ctx, client, d, clusterID, opts)
@@ -194,6 +220,17 @@ func expandDBOnlineMigrationSource(config []interface{}) *godo.DatabaseOnlineMig
 		source.Password = v.(string)
 	}
 	return source
+}
+
+// onlineMigrationSourcePasswordWO reads source.0.password_wo from the raw
+// config, because write-only values never reach state or ResourceData.
+func onlineMigrationSourcePasswordWO(d *schema.ResourceData) (string, diag.Diagnostics) {
+	path := cty.GetAttrPath("source").IndexInt(0).GetAttr("password_wo")
+	v, diags := d.GetRawConfigAt(path)
+	if diags.HasError() || v.IsNull() || !v.IsKnown() {
+		return "", diags
+	}
+	return v.AsString(), nil
 }
 
 func resourceDigitalOceanDatabaseOnlineMigrationStatus(ctx context.Context, d *schema.ResourceData, meta interface{}) diag.Diagnostics {
