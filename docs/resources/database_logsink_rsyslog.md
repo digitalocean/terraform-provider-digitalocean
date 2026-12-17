@@ -69,6 +69,22 @@ resource "digitalocean_database_logsink_rsyslog" "example-mtls" {
 }
 ```
 
+To keep the client key out of state, use `client_key_wo` and increment `client_key_wo_version` whenever the key changes:
+
+```hcl
+resource "digitalocean_database_logsink_rsyslog" "example-mtls-write-only" {
+  cluster_id            = digitalocean_database_cluster.postgres-example.id
+  name                  = "rsyslog-mtls"
+  server                = "secure-logs.example.com"
+  port                  = 6514
+  tls                   = true
+  ca_cert               = file("/path/to/ca.pem")
+  client_cert           = file("/path/to/client.crt")
+  client_key_wo         = file("/path/to/client.key")
+  client_key_wo_version = 1
+}
+```
+
 ### Custom format configuration
 
 ```hcl
@@ -97,7 +113,9 @@ The following arguments are supported:
 * `structured_data` - (Optional) Content of the structured data block for RFC5424 messages.
 * `ca_cert` - (Optional) CA certificate for TLS verification in PEM format. Can be specified using `file()` function.
 * `client_cert` - (Optional) Client certificate for mutual TLS authentication in PEM format. **Note**: Requires `tls` to be `true`.
-* `client_key` - (Optional) Client private key for mutual TLS authentication in PEM format. **Note**: Requires `tls` to be `true`. This field is marked as sensitive.
+* `client_key` - (Optional) Client private key for mutual TLS authentication in PEM format. **Note**: Requires `tls` to be `true`. This field is marked as sensitive and is stored in the Terraform state. Conflicts with `client_key_wo`.
+* `client_key_wo` - (Optional) Client private key for mutual TLS authentication in PEM format, as a [write-only argument](https://developer.hashicorp.com/terraform/language/manage-sensitive-data/write-only). It is never stored in the Terraform state. It is still recorded in plan files as part of the configuration snapshot, so treat plan files as sensitive. Requires Terraform 1.11 or later and must be used with `client_key_wo_version`. Conflicts with `client_key`.
+* `client_key_wo_version` - (Required with `client_key_wo`) An integer version of `client_key_wo`. Terraform cannot detect changes to write-only values, so change this value to update the key.
 
 ## Attributes Reference
 
