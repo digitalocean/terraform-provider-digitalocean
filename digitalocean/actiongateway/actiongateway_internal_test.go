@@ -801,6 +801,7 @@ type fakeMCPServerAPI struct {
 	keepUpdatedAt bool
 	authorize     bool
 	created       bool
+	createBody    map[string]interface{}
 	enabled       [][]string
 }
 
@@ -814,6 +815,7 @@ func (api *fakeMCPServerAPI) start(t *testing.T) *config.CombinedConfig {
 			t.Errorf("expected api_key in request, got %v", body)
 		}
 		api.created = true
+		api.createBody = body
 		api.server = map[string]interface{}{
 			"serverRef":                       body["serverRef"],
 			"endpoint":                        body["endpoint"],
@@ -1011,6 +1013,56 @@ func TestMCPServerCreateWarnsWhenDiscoveryOutlastsTimeout(t *testing.T) {
 	}
 	if len(api.enabled) != 0 {
 		t.Errorf("expected no enabled tool requests, got %v", api.enabled)
+	}
+}
+
+func TestMCPServerWriteOnlyAPIKey(t *testing.T) {
+	t.Parallel()
+
+	api := newFakeMCPServerAPI()
+	api.pendingPolls = 1 << 30
+	meta := api.start(t)
+
+	ctx := context.Background()
+	r := ResourceDigitalOceanActionGatewayMCPServer()
+	config := func(version int) map[string]interface{} {
+		return map[string]interface{}{
+			"server_ref":            "docs",
+			"endpoint":              "https://mcp.example.com/mcp",
+			"credential_ref_source": "secret",
+			"api_key_wo":            "sk_live_write_only",
+			"api_key_wo_version":    version,
+			"timeouts":              map[string]interface{}{"create": "4s"},
+		}
+	}
+	diff, err := r.Diff(ctx, nil, terraform.NewResourceConfigRaw(config(1)), meta)
+	if err != nil {
+		t.Fatalf("error planning create: %s", err)
+	}
+	diff.RawConfig = testRawConfig(r, map[string]cty.Value{
+		"server_ref":            cty.StringVal("docs"),
+		"endpoint":              cty.StringVal("https://mcp.example.com/mcp"),
+		"credential_ref_source": cty.StringVal("secret"),
+		"api_key_wo":            cty.StringVal("sk_live_write_only"),
+		"api_key_wo_version":    cty.NumberIntVal(1),
+	})
+
+	state, diags := r.Apply(ctx, nil, diff, meta)
+	requireNoErrors(t, diags)
+	if got := api.createBody["api_key"]; got != "sk_live_write_only" {
+		t.Errorf("create sent api_key = %v, expected the write-only key", got)
+	}
+	state = withoutWriteOnly(state)
+	if got := state.Attributes["api_key"]; got != "" {
+		t.Errorf("api_key in state = %q, expected none", got)
+	}
+
+	next, err := r.Diff(ctx, state, terraform.NewResourceConfigRaw(config(2)), meta)
+	if err != nil {
+		t.Fatalf("error planning rotation: %s", err)
+	}
+	if next == nil || !next.RequiresNew() {
+		t.Errorf("expected a new api_key_wo_version to register the server again, got:\n%s", describeDiff(next))
 	}
 }
 
@@ -1327,16 +1379,20 @@ func TestMCPServerEnabledToolsRequireSyncUser(t *testing.T) {
 func TestValidateMCPServerCredentialConfig(t *testing.T) {
 	config := func(attrs map[string]cty.Value) cty.Value {
 		all := map[string]cty.Value{
-			"credential_ref_source": cty.NullVal(cty.String),
-			"credential_ref":        cty.NullVal(cty.String),
-			"api_key":               cty.NullVal(cty.String),
-			"oauth_client_id":       cty.NullVal(cty.String),
-			"oauth_client_secret":   cty.NullVal(cty.String),
-			"oauth_authorize_url":   cty.NullVal(cty.String),
-			"oauth_token_url":       cty.NullVal(cty.String),
-			"oauth_scopes":          cty.NullVal(cty.Set(cty.String)),
-			"sync_user_id":          cty.NullVal(cty.String),
-			"enabled_tools":         cty.NullVal(cty.Set(cty.String)),
+			"credential_ref_source":          cty.NullVal(cty.String),
+			"credential_ref":                 cty.NullVal(cty.String),
+			"api_key":                        cty.NullVal(cty.String),
+			"api_key_wo":                     cty.NullVal(cty.String),
+			"api_key_wo_version":             cty.NullVal(cty.Number),
+			"oauth_client_id":                cty.NullVal(cty.String),
+			"oauth_client_secret":            cty.NullVal(cty.String),
+			"oauth_client_secret_wo":         cty.NullVal(cty.String),
+			"oauth_client_secret_wo_version": cty.NullVal(cty.Number),
+			"oauth_authorize_url":            cty.NullVal(cty.String),
+			"oauth_token_url":                cty.NullVal(cty.String),
+			"oauth_scopes":                   cty.NullVal(cty.Set(cty.String)),
+			"sync_user_id":                   cty.NullVal(cty.String),
+			"enabled_tools":                  cty.NullVal(cty.Set(cty.String)),
 		}
 		for k, v := range attrs {
 			all[k] = v
@@ -1375,7 +1431,21 @@ func TestValidateMCPServerCredentialConfig(t *testing.T) {
 		{
 			name:    "secret without a secret",
 			raw:     config(map[string]cty.Value{"credential_ref_source": cty.StringVal("secret")}),
-			wantErr: "requires one of credential_ref or api_key",
+			wantErr: "requires one of credential_ref, api_key, or api_key_wo",
+		},
+		{
+			name: "secret with a write-only api key",
+			raw:  config(map[string]cty.Value{"credential_ref_source": cty.StringVal("secret"), "api_key_wo": cty.StringVal("sk"), "api_key_wo_version": cty.NumberIntVal(1)}),
+		},
+		{
+			name: "connection with a write-only client secret",
+			raw: config(with(with(without(oauth, "oauth_client_secret"),
+				"oauth_client_secret_wo", cty.StringVal("secret")), "oauth_client_secret_wo_version", cty.NumberIntVal(1))),
+		},
+		{
+			name:    "connection without a client secret",
+			raw:     config(without(oauth, "oauth_client_secret")),
+			wantErr: "requires oauth_client_secret or oauth_client_secret_wo",
 		},
 		{
 			name: "secret with an api key",

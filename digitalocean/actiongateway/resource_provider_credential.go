@@ -337,22 +337,13 @@ func updatesProviderCredential(_ context.Context, d *schema.ResourceDiff, _ inte
 func resourceDigitalOceanActionGatewayProviderCredentialCreate(ctx context.Context, d *schema.ResourceData, meta interface{}) diag.Diagnostics {
 	client := meta.(*config.CombinedConfig).GodoClient()
 
-	apiKey, diags := providerCredentialSecret(d, "api_key")
-	if diags.HasError() {
-		return diags
-	}
-	clientSecret, diags := providerCredentialSecret(d, "client_secret")
-	if diags.HasError() {
-		return diags
-	}
-
 	req := &godo.ActionGatewayProviderCredentialCreateRequest{
 		Provider:       d.Get("tool_provider").(string),
 		Kind:           expandProviderCredentialKind(d.Get("kind").(string)),
 		DisplayName:    d.Get("display_name").(string),
-		APIKey:         apiKey,
+		APIKey:         configuredSecret(d, "api_key"),
 		ClientID:       d.Get("client_id").(string),
-		ClientSecret:   clientSecret,
+		ClientSecret:   configuredSecret(d, "client_secret"),
 		ReusableByTeam: d.Get("reusable_by_team").(bool),
 		RedirectURL:    d.Get("redirect_url").(string),
 	}
@@ -434,10 +425,7 @@ func readProviderCredential(ctx context.Context, d *schema.ResourceData, meta in
 func resourceDigitalOceanActionGatewayProviderCredentialUpdate(ctx context.Context, d *schema.ResourceData, meta interface{}) diag.Diagnostics {
 	client := meta.(*config.CombinedConfig).GodoClient()
 
-	req, diags := expandProviderCredentialUpdate(d)
-	if diags.HasError() {
-		return diags
-	}
+	req := expandProviderCredentialUpdate(d)
 	if !isEmptyProviderCredentialUpdate(req) {
 		if _, _, err := client.ActionGateway.ProviderCredentials.Update(ctx, d.Id(), req); err != nil {
 			// Without this the SDK records the configuration as applied, and
@@ -452,7 +440,7 @@ func resourceDigitalOceanActionGatewayProviderCredentialUpdate(ctx context.Conte
 }
 
 // expandProviderCredentialUpdate builds a request carrying only what changed.
-func expandProviderCredentialUpdate(d *schema.ResourceData) (*godo.ActionGatewayProviderCredentialUpdateRequest, diag.Diagnostics) {
+func expandProviderCredentialUpdate(d *schema.ResourceData) *godo.ActionGatewayProviderCredentialUpdateRequest {
 	req := &godo.ActionGatewayProviderCredentialUpdateRequest{}
 	oauthClient := d.Get("kind").(string) == providerCredentialKindOAuthClient
 
@@ -460,22 +448,14 @@ func expandProviderCredentialUpdate(d *schema.ResourceData) (*godo.ActionGateway
 		req.DisplayName = d.Get("display_name").(string)
 	}
 	if d.HasChanges("api_key", "api_key_wo_version") {
-		apiKey, diags := providerCredentialSecret(d, "api_key")
-		if diags.HasError() {
-			return nil, diags
-		}
-		req.APIKey = apiKey
+		req.APIKey = configuredSecret(d, "api_key")
 	}
 	// The API rotates an OAuth client's secret only alongside its registered
 	// client ID, and a client ID on its own changes nothing. Both are sent
 	// whenever either differs, which is the case after an import.
 	if oauthClient && d.HasChanges("client_id", "client_secret", "client_secret_wo_version") {
-		clientSecret, diags := providerCredentialSecret(d, "client_secret")
-		if diags.HasError() {
-			return nil, diags
-		}
 		req.ClientID = d.Get("client_id").(string)
-		req.ClientSecret = clientSecret
+		req.ClientSecret = configuredSecret(d, "client_secret")
 	}
 	if params := expandCredentialParameters(d.Get("credential_parameters")); d.HasChange("credential_parameters") && len(params) > 0 {
 		req.CredentialParameters = params
@@ -490,23 +470,7 @@ func expandProviderCredentialUpdate(d *schema.ResourceData) (*godo.ActionGateway
 	if d.HasChange("reusable_by_team") && d.Get("reusable_by_team").(bool) {
 		req.ReusableByTeam = true
 	}
-	return req, nil
-}
-
-// providerCredentialSecret returns the secret under key, or else the
-// write-only one under key_wo.
-func providerCredentialSecret(d *schema.ResourceData, key string) (string, diag.Diagnostics) {
-	if v, ok := d.GetOk(key); ok {
-		return v.(string), nil
-	}
-	wo, diags := d.GetRawConfigAt(cty.GetAttrPath(key + "_wo"))
-	if diags.HasError() {
-		return "", diags
-	}
-	if wo.IsNull() || !wo.IsKnown() {
-		return "", nil
-	}
-	return wo.AsString(), nil
+	return req
 }
 
 // isEmptyProviderCredentialUpdate reports whether the request changes

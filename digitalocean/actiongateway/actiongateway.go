@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/digitalocean/godo"
+	"github.com/hashicorp/go-cty/cty"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 )
@@ -30,6 +31,19 @@ func formatTimestamp(ts *godo.Timestamp) string {
 		return ""
 	}
 	return ts.UTC().Format(time.RFC3339)
+}
+
+// configuredSecret returns the secret under key, or else the write-only one
+// under key_wo.
+func configuredSecret(d *schema.ResourceData, key string) string {
+	if v, ok := d.GetOk(key); ok {
+		return v.(string)
+	}
+	wo, ok := rawAttr(d.GetRawConfig(), key+"_wo")
+	if !ok || wo.IsNull() || !wo.IsKnown() || wo.Type() != cty.String {
+		return ""
+	}
+	return wo.AsString()
 }
 
 func expandStringSet(v interface{}) []string {
