@@ -87,6 +87,7 @@ func resourceDigitalOceanMicroVMCreate(ctx context.Context, d *schema.ResourceDa
 	if v, ok := d.GetOkExists("auto_resume"); ok {
 		req.AutoResume = godo.PtrTo(v.(bool))
 	}
+	req.Privileged = expandPrivileged(d.GetRawConfig())
 	// ingress_enabled is a create-time opt-out (default true). Send it
 	// explicitly so `ingress_enabled = false` creates the MicroVM without a
 	// default URL; omitting it keeps the API default (a default URL).
