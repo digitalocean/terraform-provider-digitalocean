@@ -26,6 +26,26 @@ resource "digitalocean_action_gateway_mcp_server" "docs" {
 }
 ```
 
+### Write-only API key
+
+Write-only arguments are never stored in state and require Terraform 1.11 or
+later. Increment `api_key_wo_version` to register the server again with a new
+key.
+
+~> **Note:** Moving an existing server from `api_key` to `api_key_wo`, or from
+`oauth_client_secret` to `oauth_client_secret_wo`, registers the server again,
+because the API cannot update these secrets in place.
+
+```hcl
+resource "digitalocean_action_gateway_mcp_server" "docs" {
+  server_ref            = "docs"
+  endpoint              = "https://mcp.example.com/mcp"
+  credential_ref_source = "secret"
+  api_key_wo            = var.docs_mcp_api_key
+  api_key_wo_version    = 1
+}
+```
+
 ### Per-user OAuth
 
 ```hcl
@@ -54,10 +74,14 @@ the server again.
 * `endpoint` - (Required) The HTTPS URL of the server's MCP endpoint. Its host must resolve only to public IP addresses.
 * `transport` - (Optional) The MCP transport. Only `streamable_http`, the default, is supported.
 * `credential_ref_source` - (Optional) How requests to the server authenticate: `none` (the default), `secret`, or `connection`.
-* `credential_ref` - (Optional) For `secret`: a reference to a secret your team stores with DigitalOcean. Conflicts with `api_key`.
-* `api_key` - (Optional, Sensitive) For `secret`: the key or token itself, sent in the `Authorization` header. It is write-only, so Terraform cannot detect changes made outside of Terraform. Conflicts with `credential_ref`.
+* `credential_ref` - (Optional) For `secret`: a reference to a secret your team stores with DigitalOcean. Conflicts with `api_key` and `api_key_wo`.
+* `api_key` - (Optional, Sensitive) For `secret`: the key or token itself, sent in the `Authorization` header. The API never returns it, so Terraform cannot detect changes made outside of Terraform, but it is stored in state. Conflicts with `credential_ref` and `api_key_wo`.
+* `api_key_wo` - (Optional, Sensitive) For `secret`: the key or token, as a [write-only argument](https://developer.hashicorp.com/terraform/language/manage-sensitive-data/write-only) that is never stored in state. Requires Terraform 1.11 or later and `api_key_wo_version`.
+* `api_key_wo_version` - (Optional) The version of `api_key_wo`. Changing it registers the server again with the new key.
 * `oauth_client_id` - (Optional) For `connection`: the client ID of your team's OAuth client for the server. Each user of the server then authorizes individually.
-* `oauth_client_secret` - (Optional, Sensitive) For `connection`: the client secret of your team's OAuth client. It is write-only.
+* `oauth_client_secret` - (Optional, Sensitive) For `connection`: the client secret of your team's OAuth client. The API never returns it, but it is stored in state. Conflicts with `oauth_client_secret_wo`.
+* `oauth_client_secret_wo` - (Optional, Sensitive) For `connection`: the client secret, as a [write-only argument](https://developer.hashicorp.com/terraform/language/manage-sensitive-data/write-only) that is never stored in state. Requires Terraform 1.11 or later and `oauth_client_secret_wo_version`.
+* `oauth_client_secret_wo_version` - (Optional) The version of `oauth_client_secret_wo`. Changing it registers the server again with the new secret.
 * `oauth_authorize_url` - (Optional) For `connection`: the OAuth authorization endpoint, on the endpoint's host or another host under the same registrable domain.
 * `oauth_token_url` - (Optional) For `connection`: the OAuth token endpoint, under the same rules as `oauth_authorize_url`.
 * `oauth_scopes` - (Optional) For `connection`: the scopes to request from each user, 1 to 64 of them.
@@ -105,11 +129,12 @@ An MCP server can be imported using its `server_ref`, e.g.
 terraform import digitalocean_action_gateway_mcp_server.docs docs
 ```
 
-The write-only arguments `api_key`, `oauth_client_id`, `oauth_client_secret`,
-and `oauth_token_url` are not imported. Changing any of them registers the
-server again, so after an import the next plan would replace a server whose
-configuration sets them. To keep the imported server, ignore the ones your
-configuration sets:
+The API never returns `api_key`, `oauth_client_id`, `oauth_client_secret`, or
+`oauth_token_url`, so they are not imported, and neither are
+`api_key_wo_version` and `oauth_client_secret_wo_version`. Changing any of them
+registers the server again, so after an import the next plan would replace a
+server whose configuration sets them. To keep the imported server, ignore the
+ones your configuration sets:
 
 ```hcl
 resource "digitalocean_action_gateway_mcp_server" "docs" {
@@ -121,8 +146,10 @@ resource "digitalocean_action_gateway_mcp_server" "docs" {
 }
 ```
 
-For a server with `credential_ref_source = "connection"`, ignore
-`oauth_client_id`, `oauth_client_secret`, and `oauth_token_url` instead.
+With `api_key_wo`, ignore `api_key_wo_version` instead. For a server with
+`credential_ref_source = "connection"`, ignore `oauth_client_id` and
+`oauth_token_url`, plus either `oauth_client_secret` or, with
+`oauth_client_secret_wo`, `oauth_client_secret_wo_version`.
 Terraform then ignores changes to those arguments until you remove them from
 `ignore_changes`, which registers the server again with the configured values.
 
