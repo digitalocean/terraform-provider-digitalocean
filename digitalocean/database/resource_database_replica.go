@@ -164,7 +164,7 @@ func resourceDigitalOceanDatabaseReplicaCreate(ctx context.Context, d *schema.Re
 	err := retry.RetryContext(ctx, d.Timeout(schema.TimeoutCreate), func() *retry.RetryError {
 		rc, resp, err := client.Databases.CreateReplica(context.Background(), clusterId, opts)
 		if err != nil {
-			if resp.StatusCode == 412 {
+			if resp != nil && resp.StatusCode == 412 {
 				return retry.RetryableError(err)
 			} else {
 				return retry.NonRetryableError(fmt.Errorf("Error creating DatabaseReplica: %s", err))

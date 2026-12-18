@@ -929,7 +929,7 @@ func resourceDigitalOceanDropletDelete(ctx context.Context, d *schema.ResourceDa
 	resp, err := client.Droplets.Delete(context.Background(), id)
 
 	// Handle already destroyed droplets
-	if err != nil && resp.StatusCode == 404 {
+	if err != nil && resp != nil && resp.StatusCode == 404 {
 		return nil
 	}
 
