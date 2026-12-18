@@ -52,7 +52,7 @@ func (r *dockerCredentialsEphemeralResource) Schema(_ context.Context, _ ephemer
 			},
 			"expiry_seconds": schema.Int64Attribute{
 				Optional:    true,
-				Description: fmt.Sprintf("The duration in seconds that the credentials will be valid, between 1 and %d. Defaults to %d.", expirySecondsDefault, ephemeralExpirySecondsDefault),
+				Description: fmt.Sprintf("The duration in seconds that the credentials will be valid, between 1 and %d. Defaults to %d.", expirySecondsMax, ephemeralExpirySecondsDefault),
 			},
 			"docker_credentials": schema.StringAttribute{
 				Computed:    true,
@@ -96,15 +96,15 @@ func (r *dockerCredentialsEphemeralResource) Open(ctx context.Context, req ephem
 	expirySeconds := ephemeralExpirySecondsDefault
 	if !data.ExpirySeconds.IsNull() {
 		v := data.ExpirySeconds.ValueInt64()
-		if v < 1 || v > expirySecondsDefault {
-			resp.Diagnostics.AddError("Invalid expiry_seconds", fmt.Sprintf("expiry_seconds must be between 1 and %d, got %d.", expirySecondsDefault, v))
+		if v < 1 || v > expirySecondsMax {
+			resp.Diagnostics.AddError("Invalid expiry_seconds", fmt.Sprintf("expiry_seconds must be between 1 and %d, got %d.", expirySecondsMax, v))
 			return
 		}
 		expirySeconds = int(v)
 	}
 
 	issuedAt := time.Now().UTC()
-	dockerConfigJSON, err := generateDockerCredentials(data.Write.ValueBool(), expirySeconds, r.client, data.RegistryName.ValueString())
+	dockerConfigJSON, err := generateDockerCredentials(ctx, data.Write.ValueBool(), expirySeconds, r.client, data.RegistryName.ValueString())
 	if err != nil {
 		resp.Diagnostics.AddError("Error retrieving container registry Docker credentials", err.Error())
 		return

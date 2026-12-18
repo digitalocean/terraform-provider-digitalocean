@@ -137,7 +137,7 @@ func TestDockerCredentialsEphemeralResourceWriteAndExpiry(t *testing.T) {
 func TestDockerCredentialsEphemeralResourceInvalidExpiry(t *testing.T) {
 	t.Parallel()
 
-	for _, v := range []int64{0, expirySecondsDefault + 1} {
+	for _, v := range []int64{0, expirySecondsMax + 1} {
 		api := &fakeRegistryAPI{}
 		r := api.start(t)
 		resp, _ := openDockerCredentials(t, r, map[string]tftypes.Value{
