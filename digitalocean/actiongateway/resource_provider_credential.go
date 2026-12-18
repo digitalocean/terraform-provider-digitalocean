@@ -37,8 +37,10 @@ var providerCredentialRegistrationArguments = []string{"tool_provider", "kind", 
 var providerCredentialUpdateArguments = []string{
 	"display_name",
 	"api_key",
+	"api_key_wo_version",
 	"client_id",
 	"client_secret",
+	"client_secret_wo_version",
 	"base_url",
 	"credential_parameters",
 	"reusable_by_team",
@@ -102,11 +104,28 @@ func providerCredentialResourceSchema() map[string]*schema.Schema {
 			ValidateFunc: validation.StringLenBetween(1, 255),
 		},
 		"api_key": {
-			Type:         schema.TypeString,
+			Type:          schema.TypeString,
+			Optional:      true,
+			Sensitive:     true,
+			Description:   "For kind api_key: the key or token sent to the tool provider. The API never returns it, but it is stored in state; use api_key_wo to avoid that. Changing it rotates the key in place.",
+			ValidateFunc:  validation.StringLenBetween(1, 4096),
+			ConflictsWith: []string{"api_key_wo"},
+		},
+		"api_key_wo": {
+			Type:          schema.TypeString,
+			Optional:      true,
+			Sensitive:     true,
+			WriteOnly:     true,
+			Description:   "For kind api_key: the key or token sent to the tool provider, as a write-only argument that is never stored in state. Requires Terraform 1.11 or later.",
+			ValidateFunc:  validation.StringLenBetween(1, 4096),
+			ConflictsWith: []string{"api_key"},
+			RequiredWith:  []string{"api_key_wo_version"},
+		},
+		"api_key_wo_version": {
+			Type:         schema.TypeInt,
 			Optional:     true,
-			Sensitive:    true,
-			Description:  "For kind api_key: the key or token sent to the tool provider. It is write-only, and changing it rotates the key in place.",
-			ValidateFunc: validation.StringLenBetween(1, 4096),
+			Description:  "Version of api_key_wo. Change it to rotate the key in place.",
+			RequiredWith: []string{"api_key_wo"},
 		},
 		"client_id": {
 			Type:         schema.TypeString,
@@ -115,11 +134,28 @@ func providerCredentialResourceSchema() map[string]*schema.Schema {
 			ValidateFunc: validation.StringLenBetween(1, 255),
 		},
 		"client_secret": {
-			Type:         schema.TypeString,
+			Type:          schema.TypeString,
+			Optional:      true,
+			Sensitive:     true,
+			Description:   "For kind oauth_client: client secret of your OAuth client. The API never returns it, but it is stored in state; use client_secret_wo to avoid that. Changing it rotates the secret in place.",
+			ValidateFunc:  validation.StringLenBetween(1, 1024),
+			ConflictsWith: []string{"client_secret_wo"},
+		},
+		"client_secret_wo": {
+			Type:          schema.TypeString,
+			Optional:      true,
+			Sensitive:     true,
+			WriteOnly:     true,
+			Description:   "For kind oauth_client: client secret of your OAuth client, as a write-only argument that is never stored in state. Requires Terraform 1.11 or later.",
+			ValidateFunc:  validation.StringLenBetween(1, 1024),
+			ConflictsWith: []string{"client_secret"},
+			RequiredWith:  []string{"client_secret_wo_version"},
+		},
+		"client_secret_wo_version": {
+			Type:         schema.TypeInt,
 			Optional:     true,
-			Sensitive:    true,
-			Description:  "For kind oauth_client: client secret of your OAuth client. It is write-only, and changing it rotates the secret in place.",
-			ValidateFunc: validation.StringLenBetween(1, 1024),
+			Description:  "Version of client_secret_wo. Change it to rotate the secret in place.",
+			RequiredWith: []string{"client_secret_wo"},
 		},
 		"base_url": {
 			Type:             schema.TypeString,
@@ -216,21 +252,22 @@ func validateProviderCredentialConfig(raw cty.Value) error {
 	}
 	kind := kindValue.AsString()
 
-	var required, rejected []string
+	var required [][]string
+	var rejected []string
 	switch kind {
 	case providerCredentialKindAPIKey:
-		required = []string{"api_key"}
-		rejected = []string{"client_id", "client_secret", "redirect_url"}
+		required = [][]string{{"api_key", "api_key_wo"}}
+		rejected = []string{"client_id", "client_secret", "client_secret_wo", "client_secret_wo_version", "redirect_url"}
 	case providerCredentialKindOAuthClient:
-		required = []string{"client_id", "client_secret"}
-		rejected = []string{"api_key", "credential_parameters"}
+		required = [][]string{{"client_id"}, {"client_secret", "client_secret_wo"}}
+		rejected = []string{"api_key", "api_key_wo", "api_key_wo_version", "credential_parameters"}
 	default:
 		return nil
 	}
 
-	for _, key := range required {
-		if v, ok := rawAttr(raw, key); ok && v.IsWhollyKnown() && !isConfigured(v) {
-			return fmt.Errorf("kind %q requires %s", kind, key)
+	for _, keys := range required {
+		if !satisfiesRequirement(raw, keys) {
+			return fmt.Errorf("kind %q requires %s", kind, strings.Join(keys, " or "))
 		}
 	}
 	for _, key := range rejected {
@@ -239,6 +276,18 @@ func validateProviderCredentialConfig(raw cty.Value) error {
 		}
 	}
 	return nil
+}
+
+// satisfiesRequirement reports whether any of keys is configured or unknown
+// until apply.
+func satisfiesRequirement(raw cty.Value, keys []string) bool {
+	for _, key := range keys {
+		v, ok := rawAttr(raw, key)
+		if !ok || !v.IsWhollyKnown() || isConfigured(v) {
+			return true
+		}
+	}
+	return false
 }
 
 // isRawAttrSet reports whether a configuration value holds anything. Unlike
@@ -288,13 +337,22 @@ func updatesProviderCredential(_ context.Context, d *schema.ResourceDiff, _ inte
 func resourceDigitalOceanActionGatewayProviderCredentialCreate(ctx context.Context, d *schema.ResourceData, meta interface{}) diag.Diagnostics {
 	client := meta.(*config.CombinedConfig).GodoClient()
 
+	apiKey, diags := providerCredentialSecret(d, "api_key")
+	if diags.HasError() {
+		return diags
+	}
+	clientSecret, diags := providerCredentialSecret(d, "client_secret")
+	if diags.HasError() {
+		return diags
+	}
+
 	req := &godo.ActionGatewayProviderCredentialCreateRequest{
 		Provider:       d.Get("tool_provider").(string),
 		Kind:           expandProviderCredentialKind(d.Get("kind").(string)),
 		DisplayName:    d.Get("display_name").(string),
-		APIKey:         d.Get("api_key").(string),
+		APIKey:         apiKey,
 		ClientID:       d.Get("client_id").(string),
-		ClientSecret:   d.Get("client_secret").(string),
+		ClientSecret:   clientSecret,
 		ReusableByTeam: d.Get("reusable_by_team").(bool),
 		RedirectURL:    d.Get("redirect_url").(string),
 	}
@@ -376,7 +434,10 @@ func readProviderCredential(ctx context.Context, d *schema.ResourceData, meta in
 func resourceDigitalOceanActionGatewayProviderCredentialUpdate(ctx context.Context, d *schema.ResourceData, meta interface{}) diag.Diagnostics {
 	client := meta.(*config.CombinedConfig).GodoClient()
 
-	req := expandProviderCredentialUpdate(d)
+	req, diags := expandProviderCredentialUpdate(d)
+	if diags.HasError() {
+		return diags
+	}
 	if !isEmptyProviderCredentialUpdate(req) {
 		if _, _, err := client.ActionGateway.ProviderCredentials.Update(ctx, d.Id(), req); err != nil {
 			// Without this the SDK records the configuration as applied, and
@@ -391,22 +452,30 @@ func resourceDigitalOceanActionGatewayProviderCredentialUpdate(ctx context.Conte
 }
 
 // expandProviderCredentialUpdate builds a request carrying only what changed.
-func expandProviderCredentialUpdate(d *schema.ResourceData) *godo.ActionGatewayProviderCredentialUpdateRequest {
+func expandProviderCredentialUpdate(d *schema.ResourceData) (*godo.ActionGatewayProviderCredentialUpdateRequest, diag.Diagnostics) {
 	req := &godo.ActionGatewayProviderCredentialUpdateRequest{}
 	oauthClient := d.Get("kind").(string) == providerCredentialKindOAuthClient
 
 	if d.HasChange("display_name") {
 		req.DisplayName = d.Get("display_name").(string)
 	}
-	if d.HasChange("api_key") {
-		req.APIKey = d.Get("api_key").(string)
+	if d.HasChanges("api_key", "api_key_wo_version") {
+		apiKey, diags := providerCredentialSecret(d, "api_key")
+		if diags.HasError() {
+			return nil, diags
+		}
+		req.APIKey = apiKey
 	}
 	// The API rotates an OAuth client's secret only alongside its registered
 	// client ID, and a client ID on its own changes nothing. Both are sent
 	// whenever either differs, which is the case after an import.
-	if oauthClient && d.HasChanges("client_id", "client_secret") {
+	if oauthClient && d.HasChanges("client_id", "client_secret", "client_secret_wo_version") {
+		clientSecret, diags := providerCredentialSecret(d, "client_secret")
+		if diags.HasError() {
+			return nil, diags
+		}
 		req.ClientID = d.Get("client_id").(string)
-		req.ClientSecret = d.Get("client_secret").(string)
+		req.ClientSecret = clientSecret
 	}
 	if params := expandCredentialParameters(d.Get("credential_parameters")); d.HasChange("credential_parameters") && len(params) > 0 {
 		req.CredentialParameters = params
@@ -421,7 +490,23 @@ func expandProviderCredentialUpdate(d *schema.ResourceData) *godo.ActionGatewayP
 	if d.HasChange("reusable_by_team") && d.Get("reusable_by_team").(bool) {
 		req.ReusableByTeam = true
 	}
-	return req
+	return req, nil
+}
+
+// providerCredentialSecret returns the secret under key, or else the
+// write-only one under key_wo.
+func providerCredentialSecret(d *schema.ResourceData, key string) (string, diag.Diagnostics) {
+	if v, ok := d.GetOk(key); ok {
+		return v.(string), nil
+	}
+	wo, diags := d.GetRawConfigAt(cty.GetAttrPath(key + "_wo"))
+	if diags.HasError() {
+		return "", diags
+	}
+	if wo.IsNull() || !wo.IsKnown() {
+		return "", nil
+	}
+	return wo.AsString(), nil
 }
 
 // isEmptyProviderCredentialUpdate reports whether the request changes
