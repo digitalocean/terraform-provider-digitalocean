@@ -18,6 +18,7 @@ func ResourceDigitalOceanDatabaseConnectionPool() *schema.Resource {
 	return &schema.Resource{
 		CreateContext: resourceDigitalOceanDatabaseConnectionPoolCreate,
 		ReadContext:   resourceDigitalOceanDatabaseConnectionPoolRead,
+		UpdateContext: resourceDigitalOceanDatabaseConnectionPoolRead,
 		DeleteContext: resourceDigitalOceanDatabaseConnectionPoolDelete,
 		Importer: &schema.ResourceImporter{
 			State: resourceDigitalOceanDatabaseConnectionPoolImport,
@@ -101,7 +102,11 @@ func ResourceDigitalOceanDatabaseConnectionPool() *schema.Resource {
 				Computed:  true,
 				Sensitive: true,
 			},
+
+			"skip_credentials": skipCredentialsSchema(),
 		},
+
+		CustomizeDiff: computedIfSkipCredentialsChanges("password", "uri", "private_uri"),
 	}
 }
 
@@ -193,6 +198,8 @@ func setConnectionPoolInfo(pool *godo.DatabasePool, d *schema.ResourceData) erro
 
 		d.Set("private_uri", privateURI)
 	}
+
+	clearSkippedCredentials(d, "password", "uri", "private_uri")
 
 	return nil
 }

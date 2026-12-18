@@ -233,6 +233,8 @@ func ResourceDigitalOceanDatabaseCluster() *schema.Resource {
 				Sensitive: true,
 			},
 
+			"skip_credentials": skipCredentialsSchema(),
+
 			"urn": {
 				Type:     schema.TypeString,
 				Computed: true,
@@ -306,6 +308,7 @@ func ResourceDigitalOceanDatabaseCluster() *schema.Resource {
 		CustomizeDiff: customdiff.All(
 			transitionVersionToRequired(),
 			validateExclusiveAttributes(),
+			computedIfSkipCredentialsChanges("password", "uri", "private_uri", "ui_password", "ui_uri"),
 		),
 	}
 }
@@ -782,6 +785,9 @@ func setDatabaseConnectionInfo(database *godo.Database, d *schema.ResourceData) 
 	if database.Connection != nil {
 		d.Set("host", database.Connection.Host)
 		d.Set("port", database.Connection.Port)
+		if database.Connection.Password != "" {
+			d.Set("password", database.Connection.Password)
+		}
 
 		uri, err := buildDBConnectionURI(database.Connection, d)
 		if err != nil {
@@ -791,9 +797,6 @@ func setDatabaseConnectionInfo(database *godo.Database, d *schema.ResourceData) 
 		d.Set("uri", uri)
 		d.Set("database", database.Connection.Database)
 		d.Set("user", database.Connection.User)
-		if database.Connection.Password != "" {
-			d.Set("password", database.Connection.Password)
-		}
 	}
 
 	if database.PrivateConnection != nil {
@@ -807,6 +810,8 @@ func setDatabaseConnectionInfo(database *godo.Database, d *schema.ResourceData) 
 		d.Set("private_uri", privateUri)
 	}
 
+	clearSkippedCredentials(d, "password", "uri", "private_uri")
+
 	return nil
 }
 
@@ -819,6 +824,8 @@ func setUIConnectionInfo(database *godo.Database, d *schema.ResourceData) error 
 		d.Set("ui_user", database.UIConnection.User)
 		d.Set("ui_password", database.UIConnection.Password)
 	}
+
+	clearSkippedCredentials(d, "ui_password", "ui_uri")
 
 	return nil
 }
