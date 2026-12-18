@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/digitalocean/godo"
@@ -27,12 +28,14 @@ const (
 
 var errEnabledToolsRequireSyncUser = fmt.Errorf("enabled_tools requires sync_user_id when credential_ref_source is %q: the server's tools are discovered and verified as that user", mcpCredentialSourceConnection)
 
-var mcpOAuthArguments = []string{
-	"oauth_client_id",
-	"oauth_client_secret",
-	"oauth_authorize_url",
-	"oauth_token_url",
-	"oauth_scopes",
+// mcpOAuthArguments lists, for each OAuth argument a connection requires, the
+// arguments that can supply it.
+var mcpOAuthArguments = [][]string{
+	{"oauth_client_id"},
+	{"oauth_client_secret", "oauth_client_secret_wo"},
+	{"oauth_authorize_url"},
+	{"oauth_token_url"},
+	{"oauth_scopes"},
 }
 
 // ResourceDigitalOceanActionGatewayMCPServer returns the
@@ -100,7 +103,7 @@ func ResourceDigitalOceanActionGatewayMCPServer() *schema.Resource {
 				Computed:      true,
 				ForceNew:      true,
 				Description:   "For credential_ref_source secret: reference to a secret your team stores with DigitalOcean",
-				ConflictsWith: []string{"api_key"},
+				ConflictsWith: []string{"api_key", "api_key_wo"},
 				ValidateFunc:  validation.NoZeroValues,
 			},
 			"api_key": {
@@ -108,9 +111,26 @@ func ResourceDigitalOceanActionGatewayMCPServer() *schema.Resource {
 				Optional:      true,
 				Sensitive:     true,
 				ForceNew:      true,
-				Description:   "For credential_ref_source secret: the key or token sent to the server. It is write-only.",
-				ConflictsWith: []string{"credential_ref"},
+				Description:   "For credential_ref_source secret: the key or token sent to the server. The API never returns it, but it is stored in state; use api_key_wo to avoid that.",
+				ConflictsWith: []string{"credential_ref", "api_key_wo"},
 				ValidateFunc:  validation.NoZeroValues,
+			},
+			"api_key_wo": {
+				Type:          schema.TypeString,
+				Optional:      true,
+				Sensitive:     true,
+				WriteOnly:     true,
+				Description:   "For credential_ref_source secret: the key or token sent to the server, as a write-only argument that is never stored in state. Requires Terraform 1.11 or later.",
+				ConflictsWith: []string{"credential_ref", "api_key"},
+				RequiredWith:  []string{"api_key_wo_version"},
+				ValidateFunc:  validation.NoZeroValues,
+			},
+			"api_key_wo_version": {
+				Type:         schema.TypeInt,
+				Optional:     true,
+				ForceNew:     true,
+				Description:  "Version of api_key_wo. Changing it registers the server again with the new key.",
+				RequiredWith: []string{"api_key_wo"},
 			},
 			"oauth_client_id": {
 				Type:         schema.TypeString,
@@ -120,12 +140,30 @@ func ResourceDigitalOceanActionGatewayMCPServer() *schema.Resource {
 				ValidateFunc: validation.NoZeroValues,
 			},
 			"oauth_client_secret": {
-				Type:         schema.TypeString,
+				Type:          schema.TypeString,
+				Optional:      true,
+				Sensitive:     true,
+				ForceNew:      true,
+				Description:   "For credential_ref_source connection: client secret of your team's OAuth client. The API never returns it, but it is stored in state; use oauth_client_secret_wo to avoid that.",
+				ConflictsWith: []string{"oauth_client_secret_wo"},
+				ValidateFunc:  validation.NoZeroValues,
+			},
+			"oauth_client_secret_wo": {
+				Type:          schema.TypeString,
+				Optional:      true,
+				Sensitive:     true,
+				WriteOnly:     true,
+				Description:   "For credential_ref_source connection: client secret of your team's OAuth client, as a write-only argument that is never stored in state. Requires Terraform 1.11 or later.",
+				ConflictsWith: []string{"oauth_client_secret"},
+				RequiredWith:  []string{"oauth_client_secret_wo_version"},
+				ValidateFunc:  validation.NoZeroValues,
+			},
+			"oauth_client_secret_wo_version": {
+				Type:         schema.TypeInt,
 				Optional:     true,
-				Sensitive:    true,
 				ForceNew:     true,
-				Description:  "For credential_ref_source connection: client secret of your team's OAuth client. It is write-only.",
-				ValidateFunc: validation.NoZeroValues,
+				Description:  "Version of oauth_client_secret_wo. Changing it registers the server again with the new secret.",
+				RequiredWith: []string{"oauth_client_secret_wo"},
 			},
 			"oauth_authorize_url": {
 				Type:         schema.TypeString,
@@ -300,14 +338,13 @@ func validateMCPServerCredentialConfig(raw cty.Value) error {
 
 	switch sourceValue {
 	case mcpCredentialSourceSecret:
-		ref, apiKey := raw.GetAttr("credential_ref"), raw.GetAttr("api_key")
-		if ref.IsWhollyKnown() && apiKey.IsWhollyKnown() && !isConfigured(ref) && !isConfigured(apiKey) {
-			return fmt.Errorf("credential_ref_source %q requires one of credential_ref or api_key", sourceValue)
+		if !satisfiesRequirement(raw, []string{"credential_ref", "api_key", "api_key_wo"}) {
+			return fmt.Errorf("credential_ref_source %q requires one of credential_ref, api_key, or api_key_wo", sourceValue)
 		}
 	case mcpCredentialSourceConnection:
-		for _, key := range mcpOAuthArguments {
-			if v := raw.GetAttr(key); v.IsWhollyKnown() && !isConfigured(v) {
-				return fmt.Errorf("credential_ref_source %q requires %s", sourceValue, key)
+		for _, keys := range mcpOAuthArguments {
+			if !satisfiesRequirement(raw, keys) {
+				return fmt.Errorf("credential_ref_source %q requires %s", sourceValue, strings.Join(keys, " or "))
 			}
 		}
 		syncUser, tools := raw.GetAttr("sync_user_id"), raw.GetAttr("enabled_tools")
@@ -353,10 +390,10 @@ func resourceDigitalOceanActionGatewayMCPServerCreate(ctx context.Context, d *sc
 		Transport:           d.Get("transport").(string),
 		CredentialRefSource: d.Get("credential_ref_source").(string),
 		CredentialRef:       d.Get("credential_ref").(string),
-		APIKey:              d.Get("api_key").(string),
+		APIKey:              configuredSecret(d, "api_key"),
 		Description:         d.Get("description").(string),
 		OAuthClientID:       d.Get("oauth_client_id").(string),
-		OAuthClientSecret:   d.Get("oauth_client_secret").(string),
+		OAuthClientSecret:   configuredSecret(d, "oauth_client_secret"),
 		OAuthAuthorizeURL:   d.Get("oauth_authorize_url").(string),
 		OAuthTokenURL:       d.Get("oauth_token_url").(string),
 		OAuthScopes:         expandStringSet(d.Get("oauth_scopes")),

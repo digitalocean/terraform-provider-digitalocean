@@ -71,6 +71,31 @@ resource "digitalocean_dedicated_inference" "private" {
 }
 ```
 
+### With a Write-Only HuggingFace Token
+
+To keep the token out of state, use `hugging_face_token_wo` and increment `hugging_face_token_wo_version` whenever the token changes:
+
+```hcl
+resource "digitalocean_dedicated_inference" "gated" {
+  name                          = "my-gated-inference"
+  region                        = "atl1"
+  hugging_face_token_wo         = var.hugging_face_token
+  hugging_face_token_wo_version = 1
+
+  model_deployments {
+    model_slug        = "meta-llama/Llama-3.1-8B-Instruct"
+    model_provider    = "hugging_face"
+    provider_model_id = "meta-llama/Llama-3.1-8B-Instruct"
+
+    accelerators {
+      accelerator_slug = "gpu-mi300x1-192gb"
+      scale            = 1
+      type             = "prefill_decode"
+    }
+  }
+}
+```
+
 ## Argument Reference
 
 The following arguments are supported:
@@ -87,7 +112,9 @@ The following arguments are supported:
     - `accelerator_slug` - (Required) The slug identifier for the GPU accelerator type.
     - `scale` - (Required) The number of accelerator units to allocate. Must be at least 1.
     - `type` - (Required) The accelerator type.
-* `hugging_face_token` - (Optional, Sensitive) A HuggingFace token for accessing gated models.
+* `hugging_face_token` - (Optional, Sensitive) A HuggingFace token for accessing gated models. This value is stored in the Terraform state. Conflicts with `hugging_face_token_wo`.
+* `hugging_face_token_wo` - (Optional) A HuggingFace token for accessing gated models, as a [write-only argument](https://developer.hashicorp.com/terraform/language/manage-sensitive-data/write-only). It is never stored in the Terraform state. It is still recorded in plan files as part of the configuration snapshot, so treat plan files as sensitive. Requires Terraform 1.11 or later and must be used with `hugging_face_token_wo_version`. Conflicts with `hugging_face_token`.
+* `hugging_face_token_wo_version` - (Required with `hugging_face_token_wo`) An integer version of `hugging_face_token_wo`. Terraform cannot detect changes to write-only values, so change this value to update the token.
 
 ## Attributes Reference
 
