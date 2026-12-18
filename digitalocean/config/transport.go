@@ -3,6 +3,7 @@ package config
 import (
 	"log"
 	"net/http"
+	"regexp"
 	"strings"
 )
 
@@ -26,9 +27,28 @@ func (t *unloggedBodyTransport) RoundTrip(req *http.Request) (*http.Response, er
 	return resp, err
 }
 
-// hasSecretBody reports whether req can carry a registry password: creating a
-// MicroVM checkpoint from an image.
+var secretBodyRequests = []struct {
+	method string
+	path   *regexp.Regexp
+}{
+	{http.MethodPost, regexp.MustCompile(`/v2/microvms/checkpoints$`)},
+	{http.MethodPost, regexp.MustCompile(`/v2/dedicated-inferences$`)},
+	{http.MethodPatch, regexp.MustCompile(`/v2/dedicated-inferences/[^/]+$`)},
+	{http.MethodPost, regexp.MustCompile(`/v2/action-gateway/provider-credentials$`)},
+	{http.MethodPatch, regexp.MustCompile(`/v2/action-gateway/provider-credentials/[^/]+$`)},
+	{http.MethodPost, regexp.MustCompile(`/v2/action-gateway/mcp-servers$`)},
+	{http.MethodPost, regexp.MustCompile(`/v2/gen-ai/custom_models/import$`)},
+	{http.MethodPost, regexp.MustCompile(`/v2/partner_network_connect/attachments$`)},
+}
+
+// hasSecretBody reports whether req can carry a secret: a registry password,
+// HuggingFace token, provider API key or client secret, or BGP auth key.
 func hasSecretBody(req *http.Request) bool {
-	return req.Method == http.MethodPost &&
-		strings.HasSuffix(strings.TrimSuffix(req.URL.Path, "/"), "/v2/microvms/checkpoints")
+	path := strings.TrimSuffix(req.URL.Path, "/")
+	for _, r := range secretBodyRequests {
+		if req.Method == r.method && r.path.MatchString(path) {
+			return true
+		}
+	}
+	return false
 }
