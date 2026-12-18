@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 
@@ -120,6 +121,9 @@ func applyPartnerAttachment(t *testing.T, bgp map[string]interface{}, rawBGP map
 	if diags.HasError() {
 		t.Fatalf("error applying: %v", diags)
 	}
+	if len(api.creates) != 1 {
+		t.Fatalf("API received %d create requests, expected 1", len(api.creates))
+	}
 	return api, state
 }
 
@@ -136,11 +140,10 @@ func TestPartnerAttachmentCreateSendsWriteOnlyBGPAuthKey(t *testing.T) {
 	if got := bgp["auth_key"]; got != "write-only-key" {
 		t.Errorf("create sent auth_key = %v, expected the write-only key", got)
 	}
-	if got := state.Attributes["bgp.0.auth_key"]; got != "" {
-		t.Errorf("bgp.0.auth_key in state = %q, expected none", got)
-	}
-	if got, ok := state.Attributes["bgp_auth_key_wo"]; ok && got != "" {
-		t.Errorf("bgp_auth_key_wo in state = %q, expected none", got)
+	for k, v := range state.Attributes {
+		if strings.Contains(v, "write-only-key") {
+			t.Errorf("state attribute %s holds the write-only key", k)
+		}
 	}
 }
 

@@ -64,7 +64,7 @@ The following arguments are supported and are mutually exclusive:
     * `peer_router_asn` - The peer autonomous system number.
     * `peer_router_ip` - The peer router IP address in CIDR notation.
     * `auth_key` - The authentication key for the BGP session. This value is stored in state; use `bgp_auth_key_wo` to avoid that.
-* `bgp_auth_key_wo` - (Optional) The authentication key for the BGP session as a write-only argument that is never stored in state. Requires a `bgp` block, conflicts with `bgp.auth_key`, and is only sent when the Partner Attachment is created. Requires Terraform 1.11 or later.
+* `bgp_auth_key_wo` - (Optional) The authentication key for the BGP session as a write-only argument that is never stored in state. Requires a `bgp` block, conflicts with `bgp.auth_key`, and is only sent when the Partner Attachment is created, so changing it later has no effect; to use a new key, replace the resource (for example `terraform apply -replace=digitalocean_partner_attachment.foobar`). Requires Terraform 1.11 or later.
 * `redundancy_zone` - (Optional) The redundancy zone of the Partner Attachment.
 * `parent_uuid` - (Optional) The UUID of the parent Partner Attachment HA.
 
