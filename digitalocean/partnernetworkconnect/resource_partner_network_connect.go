@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/digitalocean/godo"
+	"github.com/hashicorp/go-cty/cty"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/retry"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
@@ -103,12 +104,23 @@ func ResourceDigitalOceanPartnerAttachment() *schema.Resource {
 							Optional: true,
 						},
 						"auth_key": {
-							Type:      schema.TypeString,
-							Optional:  true,
-							Sensitive: true,
+							Type:          schema.TypeString,
+							Optional:      true,
+							Sensitive:     true,
+							ConflictsWith: []string{"bgp_auth_key_wo"},
+							Description:   "The authentication key for the BGP session. This value is stored in state; use `bgp_auth_key_wo` to avoid that.",
 						},
 					},
 				},
+			},
+			"bgp_auth_key_wo": {
+				Type:          schema.TypeString,
+				Optional:      true,
+				Sensitive:     true,
+				WriteOnly:     true,
+				ConflictsWith: []string{"bgp.0.auth_key"},
+				RequiredWith:  []string{"bgp"},
+				Description:   "The authentication key for the BGP session as a write-only argument that is never stored in state. Requires Terraform 1.11 or later.",
 			},
 			"parent_uuid": {
 				Type:        schema.TypeString,
@@ -166,11 +178,18 @@ func resourceDigitalOceanPartnerAttachmentCreate(ctx context.Context, d *schema.
 				PeerRouterIP:  bgpConfig["peer_router_ip"].(string),
 				AuthKey:       bgpConfig["auth_key"].(string),
 			}
+			if bgp.AuthKey == "" {
+				bgp.AuthKey = bgpAuthKeyWriteOnly(d.GetRawConfig())
+			}
 			partnerAttachmentRequest.BGP = bgp
 		}
 	}
 
-	log.Printf("[DEBUG] Partner Attachment create request: %#v", partnerAttachmentRequest)
+	logReq := *partnerAttachmentRequest
+	if logReq.BGP.AuthKey != "" {
+		logReq.BGP.AuthKey = "<redacted>"
+	}
+	log.Printf("[DEBUG] Partner Attachment create request: %#v", logReq)
 
 	partnerAttachment, resp, err := client.PartnerAttachment.Create(context.Background(), partnerAttachmentRequest)
 	if err != nil {
@@ -322,6 +341,17 @@ func resourceDigitalOceanPartnerAttachmentRead(ctx context.Context, d *schema.Re
 	}
 
 	return nil
+}
+
+func bgpAuthKeyWriteOnly(raw cty.Value) string {
+	if raw.IsNull() || !raw.IsKnown() || !raw.Type().IsObjectType() || !raw.Type().HasAttribute("bgp_auth_key_wo") {
+		return ""
+	}
+	v := raw.GetAttr("bgp_auth_key_wo")
+	if v.IsNull() || !v.IsKnown() || v.Type() != cty.String {
+		return ""
+	}
+	return v.AsString()
 }
 
 func partnerAttachmentStateRefreshFunc(client *godo.Client, id string) retry.StateRefreshFunc {
