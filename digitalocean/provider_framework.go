@@ -5,6 +5,7 @@ import (
 
 	"github.com/digitalocean/terraform-provider-digitalocean/digitalocean/database"
 	"github.com/digitalocean/terraform-provider-digitalocean/digitalocean/kubernetes"
+	"github.com/digitalocean/terraform-provider-digitalocean/digitalocean/registry"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/ephemeral"
 	"github.com/hashicorp/terraform-plugin-framework/provider"
@@ -96,6 +97,7 @@ func (p *frameworkProvider) EphemeralResources(_ context.Context) []func() ephem
 		database.NewDatabaseConnectionPoolEphemeralResource,
 		database.NewDatabaseReplicaEphemeralResource,
 		database.NewDatabaseMetricsCredentialsEphemeralResource,
+		registry.NewDockerCredentialsEphemeralResource,
 	}
 }
 
