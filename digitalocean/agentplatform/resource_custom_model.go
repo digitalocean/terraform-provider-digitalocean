@@ -9,6 +9,7 @@ import (
 
 	"github.com/digitalocean/godo"
 	"github.com/digitalocean/terraform-provider-digitalocean/digitalocean/config"
+	"github.com/hashicorp/go-cty/cty"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/retry"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
@@ -132,10 +133,19 @@ func ResourceDigitalOceanCustomModel() *schema.Resource {
 							Description: "Key prefix inside the source bucket.",
 						},
 						"hf_token": {
-							Type:        schema.TypeString,
-							Optional:    true,
-							Sensitive:   true,
-							Description: "HuggingFace token used to access ACCESS_TYPE_PRIVATE or ACCESS_TYPE_GATED repositories. Write-only.",
+							Type:          schema.TypeString,
+							Optional:      true,
+							Sensitive:     true,
+							ConflictsWith: []string{"source_ref.0.hf_token_wo"},
+							Description:   "HuggingFace token used to access ACCESS_TYPE_PRIVATE or ACCESS_TYPE_GATED repositories. The API never returns it, but it is stored in state; use hf_token_wo to avoid that.",
+						},
+						"hf_token_wo": {
+							Type:          schema.TypeString,
+							Optional:      true,
+							Sensitive:     true,
+							WriteOnly:     true,
+							ConflictsWith: []string{"source_ref.0.hf_token"},
+							Description:   "HuggingFace token used to access ACCESS_TYPE_PRIVATE or ACCESS_TYPE_GATED repositories, as a write-only argument that is never stored in state. Requires Terraform 1.11 or later.",
 						},
 					},
 				},
@@ -480,7 +490,30 @@ func buildCustomModelImportRequest(d *schema.ResourceData) *godo.CustomModelImpo
 		SourceRef:                expandCustomModelSourceRef(d.Get("source_ref").([]interface{})),
 		Tags:                     expandCustomModelTags(d.Get("tags")),
 	}
+	if req.SourceRef != nil && req.SourceRef.HfToken == "" {
+		req.SourceRef.HfToken = customModelHfTokenWriteOnly(d.GetRawConfig())
+	}
 	return req
+}
+
+// customModelHfTokenWriteOnly returns source_ref.hf_token_wo from the raw configuration.
+func customModelHfTokenWriteOnly(raw cty.Value) string {
+	if raw.IsNull() || !raw.IsKnown() || !raw.Type().IsObjectType() || !raw.Type().HasAttribute("source_ref") {
+		return ""
+	}
+	refs := raw.GetAttr("source_ref")
+	if refs.IsNull() || !refs.IsKnown() || refs.LengthInt() == 0 {
+		return ""
+	}
+	ref := refs.Index(cty.NumberIntVal(0))
+	if ref.IsNull() || !ref.Type().IsObjectType() || !ref.Type().HasAttribute("hf_token_wo") {
+		return ""
+	}
+	token := ref.GetAttr("hf_token_wo")
+	if token.IsNull() || !token.IsKnown() {
+		return ""
+	}
+	return token.AsString()
 }
 
 func expandCustomModelSourceRef(raw []interface{}) *godo.CustomModelSourceRef {
