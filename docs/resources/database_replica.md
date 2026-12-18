@@ -52,6 +52,7 @@ The following arguments are supported:
 * `region` - (Required) DigitalOcean region where the replica will reside.
 * `tags` - (Optional) A list of tag names to be applied to the database replica.
 * `private_network_uuid` - (Optional) The ID of the VPC where the database replica will be located.
+* `skip_credentials` - (Optional) When `true`, `password`, `uri`, and `private_uri` are not stored in state. Turning this on does not remove credentials from earlier state snapshots. Default: `false`
 
 ## Attributes Reference
 
@@ -68,7 +69,7 @@ In addition to the above arguments, the following attributes are exported:
 * `user` - Username for the replica's default user.
 * `password` - Password for the replica's default user.
 
-~> **Note:** The `uri`, `private_uri`, and `password` attributes are stored in Terraform state. The [`digitalocean_database_replica` ephemeral resource](/providers/digitalocean/digitalocean/latest/docs/ephemeral-resources/database_replica) can read credentials without storing the values it returns, but this resource still stores its own copy of the replica credentials.
+~> **Note:** The `uri`, `private_uri`, and `password` attributes are stored in Terraform state unless `skip_credentials` is `true`. Use the [`digitalocean_database_replica` ephemeral resource](/providers/digitalocean/digitalocean/latest/docs/ephemeral-resources/database_replica) to read credentials without storing them.
 
 ## Import
 

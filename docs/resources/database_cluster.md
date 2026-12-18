@@ -150,6 +150,8 @@ The following arguments are supported:
 * `database_name` - (Required) The name of an existing database cluster from which the backup will be restored.
 * `backup_created_at` - (Optional) The timestamp of an existing database cluster backup in ISO8601 combined date and time format. The most recent backup will be used if excluded.
 
+* `skip_credentials` - (Optional) When `true`, `password`, `uri`, `private_uri`, `ui_password`, and `ui_uri` are not stored in state. MongoDB only returns the password at creation, so it cannot be read back later. Turning this on does not remove credentials from earlier state snapshots. Default: `false`
+
 This resource supports [customized create and delete timeouts](https://www.terraform.io/docs/language/resources/syntax.html#operation-timeouts). The default timeout is 30 minutes.
 
 ## Attributes Reference
@@ -168,7 +170,7 @@ In addition to the above arguments, the following attributes are exported:
 * `password` - Password for the cluster's default user.
 * `metrics_endpoints` - A list of metrics endpoints for the database cluster, providing URLs to access Prometheus-compatible metrics.
 
-~> **Note:** The `uri`, `private_uri`, `password`, `ui_uri`, and `ui_password` attributes are stored in Terraform state. The [`digitalocean_database_cluster` ephemeral resource](/providers/digitalocean/digitalocean/latest/docs/ephemeral-resources/database_cluster) can read credentials without storing the values it returns, but this resource still stores its own copy of the cluster credentials.
+~> **Note:** The `uri`, `private_uri`, `password`, `ui_uri`, and `ui_password` attributes are stored in Terraform state unless `skip_credentials` is `true`. Use the [`digitalocean_database_cluster` ephemeral resource](/providers/digitalocean/digitalocean/latest/docs/ephemeral-resources/database_cluster) to read credentials without storing them.
 
 OpenSearch clusters will have the following additional attributes with connection
 details for their dashboard:

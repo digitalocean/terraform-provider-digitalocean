@@ -9,7 +9,7 @@ Provides a DigitalOcean database user resource. When creating a new database clu
 
 ~> **NOTE:** Any new users created will always have `normal` role, only the default user that comes with database cluster creation has `primary` role. Additional permissions must be managed manually.
 
-~> **NOTE:** This resource stores the generated database user `password` in the Terraform state. The [`digitalocean_database_user`](/providers/digitalocean/digitalocean/latest/docs/ephemeral-resources/database_user) ephemeral resource can read credentials without storing them, but creating a user with this resource still stores the generated password.
+~> **NOTE:** This resource stores the generated database user `password` in the Terraform state unless `skip_credentials` is `true`. Use the [`digitalocean_database_user`](/providers/digitalocean/digitalocean/latest/docs/ephemeral-resources/database_user) ephemeral resource to read credentials without storing them.
 
 ## Example Usage
 
@@ -97,6 +97,7 @@ The following arguments are supported:
 * `cluster_id` - (Required) The ID of the original source database cluster.
 * `name` - (Required) The name for the database user.
 * `mysql_auth_plugin` - (Optional) The authentication method to use for connections to the MySQL user account. The valid values are `mysql_native_password` or `caching_sha2_password` (this is the default).
+* `skip_credentials` - (Optional) When `true`, `password`, `access_cert`, and `access_key` are not stored in state. MongoDB only returns the password at creation, so it cannot be read back later. Turning this on does not remove credentials from earlier state snapshots. Default: `false`
 * `settings` - (Optional) Contains optional settings for the user.
 The `settings` block is documented below.
 
