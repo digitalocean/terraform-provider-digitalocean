@@ -93,6 +93,9 @@ func (p *frameworkProvider) EphemeralResources(_ context.Context) []func() ephem
 		kubernetes.NewClusterCredentialsEphemeralResource,
 		database.NewDatabaseUserEphemeralResource,
 		database.NewDatabaseClusterEphemeralResource,
+		database.NewDatabaseConnectionPoolEphemeralResource,
+		database.NewDatabaseReplicaEphemeralResource,
+		database.NewDatabaseMetricsCredentialsEphemeralResource,
 	}
 }
 

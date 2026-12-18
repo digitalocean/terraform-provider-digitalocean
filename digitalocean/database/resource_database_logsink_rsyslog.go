@@ -8,6 +8,7 @@ import (
 
 	"github.com/digitalocean/godo"
 	"github.com/digitalocean/terraform-provider-digitalocean/digitalocean/config"
+	"github.com/hashicorp/go-cty/cty"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/customdiff"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
@@ -86,10 +87,26 @@ func ResourceDigitalOceanDatabaseLogsinkRsyslog() *schema.Resource {
 				Description: "Client certificate for mTLS (PEM format)",
 			},
 			"client_key": {
-				Type:        schema.TypeString,
-				Optional:    true,
-				Sensitive:   true,
-				Description: "Client private key for mTLS (PEM format)",
+				Type:          schema.TypeString,
+				Optional:      true,
+				Sensitive:     true,
+				ConflictsWith: []string{"client_key_wo"},
+				Description:   "Client private key for mTLS (PEM format). This value is stored in state; use `client_key_wo` to avoid that.",
+			},
+			"client_key_wo": {
+				Type:          schema.TypeString,
+				Optional:      true,
+				Sensitive:     true,
+				WriteOnly:     true,
+				ConflictsWith: []string{"client_key"},
+				RequiredWith:  []string{"client_key_wo_version"},
+				Description:   "Client private key for mTLS (PEM format) as a write-only argument that is never stored in state. Requires Terraform 1.11 or later.",
+			},
+			"client_key_wo_version": {
+				Type:         schema.TypeInt,
+				Optional:     true,
+				RequiredWith: []string{"client_key_wo"},
+				Description:  "Version of `client_key_wo`. Change this value to update the key.",
 			},
 			"id": {
 				Type:        schema.TypeString,
@@ -119,10 +136,15 @@ func resourceDigitalOceanDatabaseLogsinkRsyslogCreate(ctx context.Context, d *sc
 	client := meta.(*config.CombinedConfig).GodoClient()
 	clusterID := d.Get("cluster_id").(string)
 
+	logsinkConfig, diags := expandLogsinkConfigRsyslog(d)
+	if diags.HasError() {
+		return diags
+	}
+
 	req := &godo.DatabaseCreateLogsinkRequest{
 		Name:   d.Get("name").(string),
 		Type:   "rsyslog",
-		Config: expandLogsinkConfigRsyslog(d),
+		Config: logsinkConfig,
 	}
 
 	log.Printf("[DEBUG] Database logsink rsyslog create configuration: %#v", req)
@@ -184,8 +206,13 @@ func resourceDigitalOceanDatabaseLogsinkRsyslogUpdate(ctx context.Context, d *sc
 		return diag.Errorf("Invalid logsink ID format: %s", d.Id())
 	}
 
+	logsinkConfig, diags := expandLogsinkConfigRsyslog(d)
+	if diags.HasError() {
+		return diags
+	}
+
 	req := &godo.DatabaseUpdateLogsinkRequest{
-		Config: expandLogsinkConfigRsyslog(d),
+		Config: logsinkConfig,
 	}
 
 	log.Printf("[DEBUG] Database logsink rsyslog update configuration: %#v", req)
@@ -248,7 +275,7 @@ func splitLogsinkID(id string) (string, string) {
 }
 
 // expandLogsinkConfigRsyslog converts Terraform schema data to godo.DatabaseLogsinkConfig for rsyslog
-func expandLogsinkConfigRsyslog(d *schema.ResourceData) *godo.DatabaseLogsinkConfig {
+func expandLogsinkConfigRsyslog(d *schema.ResourceData) (*godo.DatabaseLogsinkConfig, diag.Diagnostics) {
 	config := &godo.DatabaseLogsinkConfig{}
 
 	config.Server = d.Get("server").(string)
@@ -267,11 +294,33 @@ func expandLogsinkConfigRsyslog(d *schema.ResourceData) *godo.DatabaseLogsinkCon
 	if v, ok := d.GetOk("client_cert"); ok {
 		config.Cert = strings.TrimSpace(v.(string))
 	}
-	if v, ok := d.GetOk("client_key"); ok {
-		config.Key = strings.TrimSpace(v.(string))
+	clientKey, diags := rsyslogClientKey(d)
+	if diags.HasError() {
+		return nil, diags
+	}
+	if clientKey != "" {
+		config.Key = strings.TrimSpace(clientKey)
 	}
 
-	return config
+	return config, nil
+}
+
+// rsyslogClientKey returns the key from client_key, or from the raw config for
+// client_key_wo since write-only values are never persisted to state.
+func rsyslogClientKey(d *schema.ResourceData) (string, diag.Diagnostics) {
+	if v, ok := d.GetOk("client_key"); ok {
+		return v.(string), nil
+	}
+
+	wo, diags := d.GetRawConfigAt(cty.GetAttrPath("client_key_wo"))
+	if diags.HasError() {
+		return "", diags
+	}
+	if wo.IsNull() || !wo.IsKnown() {
+		return "", nil
+	}
+
+	return wo.AsString(), nil
 }
 
 // flattenLogsinkConfigRsyslog converts godo.DatabaseLogsinkConfig to Terraform schema data for rsyslog
@@ -302,7 +351,8 @@ func flattenLogsinkConfigRsyslog(d *schema.ResourceData, config *godo.DatabaseLo
 	if config.Cert != "" {
 		d.Set("client_cert", strings.TrimSpace(config.Cert))
 	}
-	if config.Key != "" {
+	// A key configured through client_key_wo must not be copied into state.
+	if config.Key != "" && d.Get("client_key_wo_version").(int) == 0 {
 		d.Set("client_key", strings.TrimSpace(config.Key))
 	}
 
@@ -362,6 +412,9 @@ func validateLogsinkCustomDiff(diff *schema.ResourceDiff, sinkType string) error
 	caCert := diff.Get("ca_cert").(string)
 	clientCert := diff.Get("client_cert").(string)
 	clientKey := diff.Get("client_key").(string)
+	if clientKey == "" && rawConfigAttributeSet(diff.GetRawConfig(), "client_key_wo") {
+		clientKey = "client_key_wo"
+	}
 
 	if !tls && (caCert != "" || clientCert != "" || clientKey != "") {
 		return fmt.Errorf("tls must be true when ca_cert, client_cert, or client_key is set")
@@ -373,4 +426,13 @@ func validateLogsinkCustomDiff(diff *schema.ResourceDiff, sinkType string) error
 	}
 
 	return nil
+}
+
+// rawConfigAttributeSet reports whether a top-level attribute is set in the raw
+// config. Unknown values count as set because they will have a value at apply.
+func rawConfigAttributeSet(rawConfig cty.Value, name string) bool {
+	if rawConfig.IsNull() || !rawConfig.IsKnown() || !rawConfig.Type().IsObjectType() || !rawConfig.Type().HasAttribute(name) {
+		return false
+	}
+	return !rawConfig.GetAttr(name).IsNull()
 }

@@ -32,3 +32,5 @@ The following attributes are exported:
 
 * `username` - The username for accessing database metrics.
 * `password` - The password for accessing database metrics. This is marked as sensitive.
+
+~> **Note:** These values are stored in Terraform state. To read the credentials without storing them, use the [`digitalocean_database_metrics_credentials`](/providers/digitalocean/digitalocean/latest/docs/ephemeral-resources/database_metrics_credentials) ephemeral resource instead of this data source.
