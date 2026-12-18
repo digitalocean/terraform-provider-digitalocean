@@ -15,7 +15,11 @@ import (
 
 // providerCredentialWriteOnlyArguments are the resource arguments the API
 // never returns, so the data source cannot publish them.
-var providerCredentialWriteOnlyArguments = []string{"api_key", "client_id", "client_secret", "credential_parameters"}
+var providerCredentialWriteOnlyArguments = []string{
+	"api_key", "api_key_wo", "api_key_wo_version",
+	"client_id", "client_secret", "client_secret_wo", "client_secret_wo_version",
+	"credential_parameters",
+}
 
 // DataSourceDigitalOceanActionGatewayProviderCredential returns a data source
 // that looks up an Action Gateway provider credential by `id`, or by

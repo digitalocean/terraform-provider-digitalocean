@@ -9,6 +9,8 @@ Get Docker credentials for your DigitalOcean container registry.
 
 An error is triggered if the provided container registry name does not exist.
 
+~> **NOTE:** This resource stores `docker_credentials` in the Terraform state. The [`digitalocean_container_registry_docker_credentials`](/providers/digitalocean/digitalocean/latest/docs/ephemeral-resources/container_registry_docker_credentials) ephemeral resource can be used to consume credentials without storing them.
+
 ## Example Usage
 
 ### Basic Example
