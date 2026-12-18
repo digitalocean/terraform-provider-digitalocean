@@ -744,7 +744,7 @@ The following arguments are supported:
   - **region** (Optional) - Region of the source bucket.
   - **prefix** (Optional) - Key prefix inside the source bucket.
   - **hf_token** (Optional, Sensitive) - HuggingFace token used to access `ACCESS_TYPE_PRIVATE` or `ACCESS_TYPE_GATED` repositories. The API never echoes it back, but Terraform stores it in state. Conflicts with `hf_token_wo`.
-  - **hf_token_wo** (Optional, Sensitive) - The same token as a [write-only argument](https://developer.hashicorp.com/terraform/language/manage-sensitive-data/write-only) that is never stored in state. Requires Terraform 1.11 or later. It is sent only at import, so changing it later has no effect. Conflicts with `hf_token`.
+  - **hf_token_wo** (Optional, Sensitive) - The same token as a [write-only argument](https://developer.hashicorp.com/terraform/language/manage-sensitive-data/write-only) that is never stored in state. Requires Terraform 1.11 or later. It is sent only at import, so changing it later has no effect. Switching an existing model from `hf_token` to `hf_token_wo` only removes `hf_token` from state; the model is not imported again. Conflicts with `hf_token`.
 - **description** (Optional) - Description of the custom model.
 - **tags** (Optional) - Set of user-defined tags associated with the custom model.
 - **license** (Optional, Computed) - License of the model. Defaults to the value reported by the importer. Caller-supplied overrides are accepted only for `SOURCE_TYPE_SPACES_BUCKET` imports; setting this attribute on any other source type is rejected at plan time.

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 
@@ -115,7 +116,7 @@ func TestCustomModelImportSendsWriteOnlyHfToken(t *testing.T) {
 	t.Parallel()
 
 	api, state := applyCustomModel(t,
-		map[string]interface{}{"repo_id": "example/gated", "access_type": "ACCESS_TYPE_GATED", "hf_token_wo": "hf_write_only"},
+		map[string]interface{}{"repo_id": "example/gated", "access_type": "ACCESS_TYPE_GATED"},
 		map[string]cty.Value{
 			"repo_id":     cty.StringVal("example/gated"),
 			"access_type": cty.StringVal("ACCESS_TYPE_GATED"),
@@ -127,8 +128,10 @@ func TestCustomModelImportSendsWriteOnlyHfToken(t *testing.T) {
 	if got := ref["hf_token"]; got != "hf_write_only" {
 		t.Errorf("import sent hf_token = %v, expected the write-only token", got)
 	}
-	if got := state.Attributes["source_ref.0.hf_token"]; got != "" {
-		t.Errorf("source_ref.0.hf_token in state = %q, expected none", got)
+	for k, v := range state.Attributes {
+		if strings.Contains(v, "hf_write_only") {
+			t.Errorf("state attribute %s holds the write-only token", k)
+		}
 	}
 }
 
