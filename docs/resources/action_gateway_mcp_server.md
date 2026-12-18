@@ -32,6 +32,10 @@ Write-only arguments are never stored in state and require Terraform 1.11 or
 later. Increment `api_key_wo_version` to register the server again with a new
 key.
 
+~> **Note:** Moving an existing server from `api_key` to `api_key_wo`, or from
+`oauth_client_secret` to `oauth_client_secret_wo`, registers the server again,
+because the API cannot update these secrets in place.
+
 ```hcl
 resource "digitalocean_action_gateway_mcp_server" "docs" {
   server_ref            = "docs"
@@ -125,11 +129,12 @@ An MCP server can be imported using its `server_ref`, e.g.
 terraform import digitalocean_action_gateway_mcp_server.docs docs
 ```
 
-The write-only arguments `api_key`, `oauth_client_id`, `oauth_client_secret`,
-and `oauth_token_url` are not imported. Changing any of them registers the
-server again, so after an import the next plan would replace a server whose
-configuration sets them. To keep the imported server, ignore the ones your
-configuration sets:
+The API never returns `api_key`, `oauth_client_id`, `oauth_client_secret`, or
+`oauth_token_url`, so they are not imported, and neither are
+`api_key_wo_version` and `oauth_client_secret_wo_version`. Changing any of them
+registers the server again, so after an import the next plan would replace a
+server whose configuration sets them. To keep the imported server, ignore the
+ones your configuration sets:
 
 ```hcl
 resource "digitalocean_action_gateway_mcp_server" "docs" {
@@ -142,9 +147,9 @@ resource "digitalocean_action_gateway_mcp_server" "docs" {
 ```
 
 With `api_key_wo`, ignore `api_key_wo_version` instead. For a server with
-`credential_ref_source = "connection"`, ignore `oauth_client_id`,
-`oauth_client_secret` or `oauth_client_secret_wo_version`, and
-`oauth_token_url`.
+`credential_ref_source = "connection"`, ignore `oauth_client_id` and
+`oauth_token_url`, plus either `oauth_client_secret` or, with
+`oauth_client_secret_wo`, `oauth_client_secret_wo_version`.
 Terraform then ignores changes to those arguments until you remove them from
 `ignore_changes`, which registers the server again with the configured values.
 

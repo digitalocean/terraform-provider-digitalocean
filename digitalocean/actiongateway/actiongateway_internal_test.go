@@ -1020,7 +1020,6 @@ func TestMCPServerWriteOnlyAPIKey(t *testing.T) {
 	t.Parallel()
 
 	api := newFakeMCPServerAPI()
-	api.pendingPolls = 1 << 30
 	meta := api.start(t)
 
 	ctx := context.Background()
@@ -1030,9 +1029,7 @@ func TestMCPServerWriteOnlyAPIKey(t *testing.T) {
 			"server_ref":            "docs",
 			"endpoint":              "https://mcp.example.com/mcp",
 			"credential_ref_source": "secret",
-			"api_key_wo":            "sk_live_write_only",
 			"api_key_wo_version":    version,
-			"timeouts":              map[string]interface{}{"create": "4s"},
 		}
 	}
 	diff, err := r.Diff(ctx, nil, terraform.NewResourceConfigRaw(config(1)), meta)

@@ -299,11 +299,17 @@ func providerCredentialRawConfig(r *schema.Resource, config map[string]interface
 	return testRawConfig(r, attrs)
 }
 
-// planProviderCredential plans one configuration with the raw configuration
-// Terraform would send, which the resource's plan-time checks read.
+// planProviderCredential plans one configuration the way Terraform does, with
+// write-only values left out of the planned configuration.
 func planProviderCredential(t *testing.T, r *schema.Resource, meta *config.CombinedConfig, state *terraform.InstanceState, config map[string]interface{}) *terraform.InstanceDiff {
 	t.Helper()
-	diff, err := r.Diff(context.Background(), state, terraform.NewResourceConfigRaw(config), meta)
+	planned := map[string]interface{}{}
+	for k, v := range config {
+		if !strings.HasSuffix(k, "_wo") {
+			planned[k] = v
+		}
+	}
+	diff, err := r.Diff(context.Background(), state, terraform.NewResourceConfigRaw(planned), meta)
 	if err != nil {
 		t.Fatalf("error planning: %s", err)
 	}
