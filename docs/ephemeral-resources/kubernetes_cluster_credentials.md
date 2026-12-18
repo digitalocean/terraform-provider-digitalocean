@@ -5,7 +5,7 @@ subcategory: "Kubernetes"
 
 # digitalocean\_kubernetes\_cluster\_credentials
 
-Fetches credentials for a DigitalOcean Kubernetes cluster as an [ephemeral resource](https://developer.hashicorp.com/terraform/language/resources/ephemeral). The credentials are retrieved on each Terraform run and are never stored in the plan or state, unlike the `kube_config` attribute of the `digitalocean_kubernetes_cluster` resource and data source.
+Fetches credentials for a DigitalOcean Kubernetes cluster as an [ephemeral resource](https://developer.hashicorp.com/terraform/language/resources/ephemeral). The credentials are retrieved on each Terraform run and are never stored in the plan or state, unlike the `kube_config` attribute of the `digitalocean_kubernetes_cluster` resource and data source. Set `skip_kube_config = true` on the cluster resource to stop storing it.
 
 ~> **Note:** Ephemeral resources require Terraform 1.10 or later.
 

@@ -140,6 +140,39 @@ provider "kubernetes" {
 }
 ```
 
+#### Keeping credentials out of state
+
+Set `skip_kube_config` and read credentials with the
+[`digitalocean_kubernetes_cluster_credentials`](/providers/digitalocean/digitalocean/latest/docs/ephemeral-resources/kubernetes_cluster_credentials)
+ephemeral resource (Terraform 1.10 or later).
+
+```hcl
+resource "digitalocean_kubernetes_cluster" "example" {
+  name             = "prod-cluster-01"
+  region           = "nyc1"
+  version          = "latest"
+  skip_kube_config = true
+
+  node_pool {
+    name       = "default"
+    size       = "s-2vcpu-2gb"
+    node_count = 3
+  }
+}
+
+ephemeral "digitalocean_kubernetes_cluster_credentials" "example" {
+  cluster_id = digitalocean_kubernetes_cluster.example.id
+}
+
+provider "kubernetes" {
+  host  = ephemeral.digitalocean_kubernetes_cluster_credentials.example.host
+  token = ephemeral.digitalocean_kubernetes_cluster_credentials.example.token
+  cluster_ca_certificate = base64decode(
+    ephemeral.digitalocean_kubernetes_cluster_credentials.example.cluster_ca_certificate
+  )
+}
+```
+
 #### Exec credential plugin
 
 Another method to ensure that the Kubernetes provider is receiving valid credentials
@@ -202,6 +235,7 @@ The following arguments are supported:
   - `start_time` (Required) The start time in UTC of the maintenance window policy in 24-hour clock format / HH:MM notation (e.g., 15:00).
 * `destroy_all_associated_resources` - (Optional) **Use with caution.** When set to true, all associated DigitalOcean resources created via the Kubernetes API (load balancers, volumes, and volume snapshots) will be destroyed along with the cluster when it is destroyed.
 * `kubeconfig_expire_seconds` - (Optional) The duration in seconds that the returned Kubernetes credentials will be valid. If not set or 0, the credentials will have a 7 day expiry.
+* `skip_kube_config` - (Optional) When `true`, `kube_config` is not fetched or stored in state. Turning it on does not remove credentials from earlier state snapshots. Default: `false`
 * `routing_agent` - (Optional) Block containing options for the routing-agent component. If not specified, the routing-agent component will not be installed in the cluster.
   - `enabled` - (Required) Boolean flag whether the routing-agent should be enabled or not.
 * `p2p_oci_registry_plugin` - (Optional) Block containing options for the Peer-to-peer OCI registry plugin component. If not specified, the p2p-oci-registry-plugin component will not be installed in the cluster.
@@ -248,7 +282,7 @@ In addition to the arguments listed above, the following additional attributes a
 * `isolated_workers` - A boolean value indicating whether the cluster has isolated worker nodes enabled.
 * `max_pods_per_node` - The maximum number of pods per worker node.
 * `gpu_operator_ready` - A boolean value indicating whether GPU nodes in the cluster are launched with images without GPU drivers, allowing GPU operators to manage drivers.
-* `kube_config.0` - A representation of the Kubernetes cluster's kubeconfig with the following attributes. Empty when `sso.required` is `true`. These values are stored in the Terraform state. The [`digitalocean_kubernetes_cluster_credentials`](/providers/digitalocean/digitalocean/latest/docs/ephemeral-resources/kubernetes_cluster_credentials) ephemeral resource can be used to consume credentials without storing them, but this resource still stores `kube_config` in state:
+* `kube_config.0` - A representation of the Kubernetes cluster's kubeconfig with the following attributes. Stored in the Terraform state unless `skip_kube_config` is `true`, and empty when `sso.required` is `true`:
   - `raw_config` - The full contents of the Kubernetes cluster's kubeconfig file.
   - `host` - The URL of the API server on the Kubernetes master node.
   - `cluster_ca_certificate` - The base64 encoded public certificate for the cluster's certificate authority.
