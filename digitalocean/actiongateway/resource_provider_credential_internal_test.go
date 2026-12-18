@@ -286,6 +286,8 @@ func providerCredentialRawConfig(r *schema.Resource, config map[string]interface
 			attrs[name] = cty.StringVal(v)
 		case bool:
 			attrs[name] = cty.BoolVal(v)
+		case int:
+			attrs[name] = cty.NumberIntVal(int64(v))
 		case map[string]interface{}:
 			entries := map[string]cty.Value{}
 			for k, item := range v {
@@ -297,11 +299,17 @@ func providerCredentialRawConfig(r *schema.Resource, config map[string]interface
 	return testRawConfig(r, attrs)
 }
 
-// planProviderCredential plans one configuration with the raw configuration
-// Terraform would send, which the resource's plan-time checks read.
+// planProviderCredential plans one configuration the way Terraform does, with
+// write-only values left out of the planned configuration.
 func planProviderCredential(t *testing.T, r *schema.Resource, meta *config.CombinedConfig, state *terraform.InstanceState, config map[string]interface{}) *terraform.InstanceDiff {
 	t.Helper()
-	diff, err := r.Diff(context.Background(), state, terraform.NewResourceConfigRaw(config), meta)
+	planned := map[string]interface{}{}
+	for k, v := range config {
+		if !strings.HasSuffix(k, "_wo") {
+			planned[k] = v
+		}
+	}
+	diff, err := r.Diff(context.Background(), state, terraform.NewResourceConfigRaw(planned), meta)
 	if err != nil {
 		t.Fatalf("error planning: %s", err)
 	}
@@ -518,6 +526,150 @@ func TestProviderCredentialRotatesClientSecretWithClientID(t *testing.T) {
 	if got := api.get(state.ID).clientSecret; got != "secret-two" {
 		t.Errorf("stored secret = %q, expected the rotated secret", got)
 	}
+}
+
+// withoutWriteOnly drops write-only values from state, as Terraform does
+// before it stores the state the provider returns.
+func withoutWriteOnly(state *terraform.InstanceState) *terraform.InstanceState {
+	out := state.DeepCopy()
+	for key := range out.Attributes {
+		if strings.HasSuffix(key, "_wo") {
+			delete(out.Attributes, key)
+		}
+	}
+	return out
+}
+
+// requireOnlyWriteOnlyPlanned fails unless the plan changes nothing but
+// write-only values, which Terraform leaves out of the plan.
+func requireOnlyWriteOnlyPlanned(t *testing.T, r *schema.Resource, meta *config.CombinedConfig, state *terraform.InstanceState, config map[string]interface{}) {
+	t.Helper()
+	plan := planProviderCredential(t, r, meta, state, config)
+	if plan == nil {
+		return
+	}
+	for key := range plan.Attributes {
+		if !strings.HasSuffix(key, "_wo") {
+			t.Errorf("expected no change to %s, got:\n%s", key, describeDiff(plan))
+		}
+	}
+}
+
+func TestProviderCredentialWriteOnlyAPIKey(t *testing.T) {
+	t.Parallel()
+
+	api := newFakeProviderCredentialAPI()
+	meta := api.start(t)
+	r := ResourceDigitalOceanActionGatewayProviderCredential()
+	writeOnly := func(key string, version int) map[string]interface{} {
+		return withValues(apiKeyCredentialConfig(), map[string]interface{}{"api_key": nil, "api_key_wo": key, "api_key_wo_version": version})
+	}
+
+	state := withoutWriteOnly(mustApplyProviderCredential(t, r, meta, nil, writeOnly("lin_api_one", 1)))
+	if got := api.creates[0]["api_key"]; got != "lin_api_one" {
+		t.Errorf("create sent api_key = %v, expected the write-only key", got)
+	}
+	if got := r.Data(state).Get("api_key"); got != "" {
+		t.Errorf("api_key in state = %v, expected none", got)
+	}
+	requireOnlyWriteOnlyPlanned(t, r, meta, state, writeOnly("lin_api_one", 1))
+
+	state = withoutWriteOnly(mustApplyProviderCredential(t, r, meta, state, writeOnly("lin_api_unversioned", 1)))
+	if len(api.patches) != 0 {
+		t.Errorf("update requests = %v, expected a key change without a new version to send nothing", api.patches)
+	}
+
+	next := withoutWriteOnly(mustApplyProviderCredential(t, r, meta, state, writeOnly("lin_api_two", 2)))
+	if got, want := api.patches, []map[string]interface{}{{"api_key": "lin_api_two"}}; !reflect.DeepEqual(got, want) {
+		t.Errorf("update requests = %v, expected %v", got, want)
+	}
+	if got := api.get(state.ID).apiKey; got != "lin_api_two" {
+		t.Errorf("stored key = %q, expected the rotated key", got)
+	}
+	if next.ID != state.ID || len(api.deletes) != 0 {
+		t.Errorf("id = %q, deletes = %v, expected the credential to be kept", next.ID, api.deletes)
+	}
+	if got := r.Data(next).Get("api_key_wo_version"); got != 2 {
+		t.Errorf("api_key_wo_version = %v, expected 2", got)
+	}
+	requireOnlyWriteOnlyPlanned(t, r, meta, next, writeOnly("lin_api_two", 2))
+}
+
+func TestProviderCredentialMovesAPIKeyToWriteOnly(t *testing.T) {
+	t.Parallel()
+
+	api := newFakeProviderCredentialAPI()
+	meta := api.start(t)
+	r := ResourceDigitalOceanActionGatewayProviderCredential()
+
+	state := mustApplyProviderCredential(t, r, meta, nil, apiKeyCredentialConfig())
+	config := withValues(apiKeyCredentialConfig(), map[string]interface{}{"api_key": nil, "api_key_wo": "lin_api_two", "api_key_wo_version": 1})
+	next := withoutWriteOnly(mustApplyProviderCredential(t, r, meta, state, config))
+
+	if got, want := api.patches, []map[string]interface{}{{"api_key": "lin_api_two"}}; !reflect.DeepEqual(got, want) {
+		t.Errorf("update requests = %v, expected %v", got, want)
+	}
+	if got := r.Data(next).Get("api_key"); got != "" {
+		t.Errorf("api_key in state = %v, expected the old key to be removed", got)
+	}
+	requireOnlyWriteOnlyPlanned(t, r, meta, next, config)
+}
+
+func TestProviderCredentialWriteOnlyClientSecret(t *testing.T) {
+	t.Parallel()
+
+	api := newFakeProviderCredentialAPI()
+	meta := api.start(t)
+	r := ResourceDigitalOceanActionGatewayProviderCredential()
+	writeOnly := func(secret string, version int) map[string]interface{} {
+		return withValues(oauthClientCredentialConfig(), map[string]interface{}{"client_secret": nil, "client_secret_wo": secret, "client_secret_wo_version": version})
+	}
+
+	state := withoutWriteOnly(mustApplyProviderCredential(t, r, meta, nil, writeOnly("secret-one", 1)))
+	if got := api.creates[0]["client_secret"]; got != "secret-one" {
+		t.Errorf("create sent client_secret = %v, expected the write-only secret", got)
+	}
+	if got := r.Data(state).Get("client_secret"); got != "" {
+		t.Errorf("client_secret in state = %v, expected none", got)
+	}
+
+	next := withoutWriteOnly(mustApplyProviderCredential(t, r, meta, state, writeOnly("secret-two", 2)))
+	want := []map[string]interface{}{{"client_id": "Iv1.0123456789abcdef", "client_secret": "secret-two"}}
+	if got := api.patches; !reflect.DeepEqual(got, want) {
+		t.Errorf("update requests = %v, expected %v", got, want)
+	}
+	if next.ID != state.ID || len(api.deletes) != 0 {
+		t.Errorf("id = %q, deletes = %v, expected the credential to be kept", next.ID, api.deletes)
+	}
+	requireOnlyWriteOnlyPlanned(t, r, meta, next, writeOnly("secret-two", 2))
+}
+
+func TestProviderCredentialImportWithWriteOnlyClientSecret(t *testing.T) {
+	t.Parallel()
+
+	api := newFakeProviderCredentialAPI()
+	id := api.add(fakeProviderCredential{
+		provider:     "github",
+		displayName:  "Production OAuth app",
+		kind:         "PROVIDER_CREDENTIAL_KIND_OAUTH_CLIENT",
+		clientID:     "Iv1.0123456789abcdef",
+		clientSecret: "secret-registered-by-hand",
+	})
+	meta := api.start(t)
+	r := ResourceDigitalOceanActionGatewayProviderCredential()
+
+	state := importProviderCredential(t, r, meta, id)
+	config := withValues(oauthClientCredentialConfig(), map[string]interface{}{"client_secret": nil, "client_secret_wo": "secret-one", "client_secret_wo_version": 1})
+	next := withoutWriteOnly(mustApplyProviderCredential(t, r, meta, state, config))
+
+	want := []map[string]interface{}{{"client_id": "Iv1.0123456789abcdef", "client_secret": "secret-one"}}
+	if got := api.patches; !reflect.DeepEqual(got, want) {
+		t.Errorf("update requests = %v, expected %v", got, want)
+	}
+	if next.ID != id || len(api.deletes) != 0 {
+		t.Errorf("id = %q, deletes = %v, expected the imported credential to be kept", next.ID, api.deletes)
+	}
+	requireOnlyWriteOnlyPlanned(t, r, meta, next, config)
 }
 
 func TestProviderCredentialRenameSendsOnlyDisplayName(t *testing.T) {
@@ -956,7 +1108,18 @@ func TestValidateProviderCredentialConfig(t *testing.T) {
 		{
 			name:    "API key without a key",
 			attrs:   map[string]cty.Value{"kind": cty.StringVal("api_key")},
-			wantErr: `kind "api_key" requires api_key`,
+			wantErr: `kind "api_key" requires api_key or api_key_wo`,
+		},
+		{
+			name:  "write-only API key",
+			attrs: map[string]cty.Value{"kind": cty.StringVal("api_key"), "api_key_wo": cty.StringVal("key"), "api_key_wo_version": cty.NumberIntVal(1)},
+		},
+		{
+			name: "API key with a write-only client secret",
+			attrs: map[string]cty.Value{
+				"kind": cty.StringVal("api_key"), "api_key": cty.StringVal("key"), "client_secret_wo": cty.StringVal("def"), "client_secret_wo_version": cty.NumberIntVal(1),
+			},
+			wantErr: `client_secret_wo cannot be set for kind "api_key"`,
 		},
 		{
 			name:    "API key with a client ID",
@@ -975,7 +1138,24 @@ func TestValidateProviderCredentialConfig(t *testing.T) {
 		{
 			name:    "OAuth client without a secret",
 			attrs:   map[string]cty.Value{"kind": cty.StringVal("oauth_client"), "client_id": cty.StringVal("abc")},
-			wantErr: `kind "oauth_client" requires client_secret`,
+			wantErr: `kind "oauth_client" requires client_secret or client_secret_wo`,
+		},
+		{
+			name: "OAuth client with a write-only secret",
+			attrs: map[string]cty.Value{
+				"kind": cty.StringVal("oauth_client"), "client_id": cty.StringVal("abc"), "client_secret_wo": cty.StringVal("def"), "client_secret_wo_version": cty.NumberIntVal(1),
+			},
+		},
+		{
+			name: "OAuth client with a write-only API key",
+			attrs: map[string]cty.Value{
+				"kind": cty.StringVal("oauth_client"), "client_id": cty.StringVal("abc"), "client_secret": cty.StringVal("def"), "api_key_wo": cty.StringVal("key"), "api_key_wo_version": cty.NumberIntVal(1),
+			},
+			wantErr: `api_key_wo cannot be set for kind "oauth_client"`,
+		},
+		{
+			name:  "write-only secret unknown until apply",
+			attrs: map[string]cty.Value{"kind": cty.StringVal("api_key"), "api_key_wo": cty.UnknownVal(cty.String), "api_key_wo_version": cty.NumberIntVal(1)},
 		},
 		{
 			name:    "OAuth client without a client ID",

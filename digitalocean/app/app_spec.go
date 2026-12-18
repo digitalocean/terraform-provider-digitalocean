@@ -675,7 +675,76 @@ func appSpecComponentBase(componentType appSpecComponentType) map[string]*schema
 		}
 	}
 
+	// Insights log opt-in is supported on services, workers, and jobs.
+	if componentType == serviceComponent || componentType == workerComponent || componentType == jobComponent {
+		baseSchema["insights"] = &schema.Schema{
+			Type:        schema.TypeList,
+			Optional:    true,
+			MaxItems:    1,
+			Description: "Insights configuration for the component",
+			Elem:        appSpecInsights(),
+		}
+	}
+
 	return baseSchema
+}
+
+func appSpecInsights() *schema.Resource {
+	return &schema.Resource{
+		Schema: map[string]*schema.Schema{
+			"logs": {
+				Type:        schema.TypeList,
+				Optional:    true,
+				MaxItems:    1,
+				Description: "Runtime logs shipped to Insights",
+				Elem: &schema.Resource{
+					Schema: map[string]*schema.Schema{
+						"enabled": {
+							Type:        schema.TypeBool,
+							Optional:    true,
+							Description: "Whether runtime logs are collected for the component",
+						},
+					},
+				},
+			},
+		},
+	}
+}
+
+func expandAppInsights(config []interface{}) *godo.AppInsightsSpec {
+	if len(config) == 0 || config[0] == nil {
+		return nil
+	}
+
+	insightsConfig := config[0].(map[string]interface{})
+	insights := &godo.AppInsightsSpec{}
+
+	logs := insightsConfig["logs"].([]interface{})
+	if len(logs) > 0 && logs[0] != nil {
+		logsConfig := logs[0].(map[string]interface{})
+		insights.Logs = &godo.AppInsightsSpecSignal{
+			Enabled: logsConfig["enabled"].(bool),
+		}
+	}
+
+	return insights
+}
+
+func flattenAppInsights(insights *godo.AppInsightsSpec) []map[string]interface{} {
+	if insights == nil {
+		return nil
+	}
+
+	r := make(map[string]interface{})
+	if insights.Logs != nil {
+		r["logs"] = []map[string]interface{}{
+			{
+				"enabled": insights.Logs.Enabled,
+			},
+		}
+	}
+
+	return []map[string]interface{}{r}
 }
 
 func appSpecServicesSchema() *schema.Resource {
@@ -2188,6 +2257,11 @@ func expandAppSpecServices(config []interface{}) []*godo.AppServiceSpec {
 			s.LogDestinations = expandAppLogDestinations(logDestinations)
 		}
 
+		insights := service["insights"].([]interface{})
+		if len(insights) > 0 {
+			s.Insights = expandAppInsights(insights)
+		}
+
 		autoscaling := service["autoscaling"].([]interface{})
 		if len(autoscaling) > 0 {
 			s.Autoscaling = expandAppAutoscaling(autoscaling)
@@ -2232,6 +2306,7 @@ func flattenAppSpecServices(services []*godo.AppServiceSpec) []map[string]interf
 		r["cors"] = flattenAppCORSPolicy(s.CORS)
 		r["alert"] = flattenAppAlerts(s.Alerts)
 		r["log_destination"] = flattenAppLogDestinations(s.LogDestinations)
+		r["insights"] = flattenAppInsights(s.Insights)
 		r["autoscaling"] = flattenAppAutoscaling(s.Autoscaling)
 		r["termination"] = flattenAppTermination(s.Termination)
 
@@ -2395,6 +2470,11 @@ func expandAppSpecWorkers(config []interface{}) []*godo.AppWorkerSpec {
 			s.LogDestinations = expandAppLogDestinations(logDestinations)
 		}
 
+		insights := worker["insights"].([]interface{})
+		if len(insights) > 0 {
+			s.Insights = expandAppInsights(insights)
+		}
+
 		autoscaling := worker["autoscaling"].([]interface{})
 		if len(autoscaling) > 0 {
 			s.Autoscaling = expandAppAutoscaling(autoscaling)
@@ -2434,6 +2514,7 @@ func flattenAppSpecWorkers(workers []*godo.AppWorkerSpec) []map[string]interface
 		r["liveness_health_check"] = flattenAppLivenessHealthCheck(w.LivenessHealthCheck)
 		r["alert"] = flattenAppAlerts(w.Alerts)
 		r["log_destination"] = flattenAppLogDestinations(w.LogDestinations)
+		r["insights"] = flattenAppInsights(w.Insights)
 		r["autoscaling"] = flattenAppAutoscaling(w.Autoscaling)
 		r["termination"] = flattenAppTermination(w.Termination)
 
@@ -2497,6 +2578,11 @@ func expandAppSpecJobs(config []interface{}) []*godo.AppJobSpec {
 			s.LogDestinations = expandAppLogDestinations(logDestinations)
 		}
 
+		insights := job["insights"].([]interface{})
+		if len(insights) > 0 {
+			s.Insights = expandAppInsights(insights)
+		}
+
 		termination := job["termination"].([]interface{})
 		if len(termination) > 0 {
 			s.Termination = expandAppTermination[godo.AppJobSpecTermination](termination)
@@ -2531,6 +2617,7 @@ func flattenAppSpecJobs(jobs []*godo.AppJobSpec) []map[string]interface{} {
 		r["kind"] = string(j.Kind)
 		r["alert"] = flattenAppAlerts(j.Alerts)
 		r["log_destination"] = flattenAppLogDestinations(j.LogDestinations)
+		r["insights"] = flattenAppInsights(j.Insights)
 		r["termination"] = flattenAppTermination(j.Termination)
 
 		result[i] = r
