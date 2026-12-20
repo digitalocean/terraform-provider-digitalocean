@@ -201,7 +201,7 @@ The following arguments are supported:
   - `day` - (Required) The day of the maintenance window policy. May be one of "monday" through "sunday", or "any" to indicate an arbitrary week day.
   - `start_time` (Required) The start time in UTC of the maintenance window policy in 24-hour clock format / HH:MM notation (e.g., 15:00).
 * `destroy_all_associated_resources` - (Optional) **Use with caution.** When set to true, all associated DigitalOcean resources created via the Kubernetes API (load balancers, volumes, and volume snapshots) will be destroyed along with the cluster when it is destroyed.
-* `kubeconfig_expire_seconds` - (Optional) The duration in seconds that the returned Kubernetes credentials will be valid. If not set or 0, the credentials will have a 7 day expiry.
+* `kubeconfig_expire_seconds` - (Optional) The duration in seconds that credentials minted for this cluster will be valid. Defaults to 7 days (604800) when unset or 0. The value applies whenever the provider fetches new credentials—at create and on refresh once the current credential has expired—and changing it does not immediately re-mint credentials.
 * `routing_agent` - (Optional) Block containing options for the routing-agent component. If not specified, the routing-agent component will not be installed in the cluster.
   - `enabled` - (Required) Boolean flag whether the routing-agent should be enabled or not.
 * `p2p_oci_registry_plugin` - (Optional) Block containing options for the Peer-to-peer OCI registry plugin component. If not specified, the p2p-oci-registry-plugin component will not be installed in the cluster.

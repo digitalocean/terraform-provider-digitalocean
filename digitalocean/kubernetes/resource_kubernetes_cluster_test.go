@@ -146,6 +146,45 @@ resource "digitalocean_kubernetes_cluster" "foobar" {
 	})
 }
 
+func TestAccDigitalOceanKubernetesCluster_KubeconfigExpireSeconds(t *testing.T) {
+	rName := acceptance.RandomTestName()
+	var k8s godo.KubernetesCluster
+
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:          func() { acceptance.TestAccPreCheck(t) },
+		ProviderFactories: acceptance.TestAccProviderFactories,
+		CheckDestroy:      testAccCheckDigitalOceanKubernetesClusterDestroy,
+		Steps: []resource.TestStep{
+			{
+				Config: testAccDigitalOceanKubernetesConfigExpireSeconds(testClusterVersionLatest, rName, "3600"),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					testAccCheckDigitalOceanKubernetesClusterExists("digitalocean_kubernetes_cluster.foobar", &k8s),
+					resource.TestCheckResourceAttr("digitalocean_kubernetes_cluster.foobar", "kubeconfig_expire_seconds", "3600"),
+				),
+			},
+			{
+				Config: testAccDigitalOceanKubernetesConfigExpireSeconds(testClusterVersionLatest, rName, "7200"),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					testAccCheckDigitalOceanKubernetesClusterExists("digitalocean_kubernetes_cluster.foobar", &k8s),
+					resource.TestCheckResourceAttr("digitalocean_kubernetes_cluster.foobar", "kubeconfig_expire_seconds", "7200"),
+				),
+			},
+			{
+				Config: testAccDigitalOceanKubernetesConfigExpireSeconds(testClusterVersionLatest, rName, ""),
+				Check:  resource.TestCheckResourceAttr("digitalocean_kubernetes_cluster.foobar", "kubeconfig_expire_seconds", "0"),
+			},
+			{
+				Config: testAccDigitalOceanKubernetesConfigExpireSeconds(testClusterVersionLatest, rName, "0"),
+				Check:  resource.TestCheckResourceAttr("digitalocean_kubernetes_cluster.foobar", "kubeconfig_expire_seconds", "0"),
+			},
+			{
+				Config:   testAccDigitalOceanKubernetesConfigExpireSeconds(testClusterVersionLatest, rName, "0"),
+				PlanOnly: true,
+			},
+		},
+	})
+}
+
 func TestAccDigitalOceanKubernetesCluster_CreateWithHAControlPlane(t *testing.T) {
 	rName := acceptance.RandomTestName()
 	var k8s godo.KubernetesCluster
@@ -1402,6 +1441,30 @@ resource "digitalocean_kubernetes_cluster" "foobar" {
   }
 }
 `, testClusterVersion, rName, logs)
+}
+
+func testAccDigitalOceanKubernetesConfigExpireSeconds(testClusterVersion string, rName string, expireSeconds string) string {
+	expireSecondsConfig := ""
+	if expireSeconds != "" {
+		expireSecondsConfig = fmt.Sprintf("kubeconfig_expire_seconds = %s", expireSeconds)
+	}
+
+	return fmt.Sprintf(`%s
+
+resource "digitalocean_kubernetes_cluster" "foobar" {
+  name    = "%s"
+  region  = "lon1"
+  version = data.digitalocean_kubernetes_versions.test.latest_version
+  ha      = false
+  %s
+
+  node_pool {
+    name       = "default"
+    size       = "s-1vcpu-2gb"
+    node_count = 1
+  }
+}
+`, testClusterVersion, rName, expireSecondsConfig)
 }
 
 func testAccDigitalOceanKubernetesConfigBasic(testClusterVersion string, rName string) string {
