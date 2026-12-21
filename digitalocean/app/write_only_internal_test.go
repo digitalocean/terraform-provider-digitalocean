@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/digitalocean/terraform-provider-digitalocean/digitalocean/config"
 	"github.com/digitalocean/terraform-provider-digitalocean/digitalocean/util"
@@ -21,6 +22,10 @@ const (
 	testLogtailToken     = "logtail-token"
 	testOpenSearchSecret = "opensearch-password"
 )
+
+func init() {
+	appDeploymentPollInterval = 10 * time.Millisecond
+}
 
 // fakeAppAPI echoes the submitted spec back, secrets included, as the App
 // Platform API does for log destinations.

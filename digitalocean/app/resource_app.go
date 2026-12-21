@@ -299,12 +299,13 @@ func resourceDigitalOceanAppDelete(ctx context.Context, d *schema.ResourceData, 
 	return nil
 }
 
+// appDeploymentPollInterval is how often WaitForAppDeployment checks the deployment.
+var appDeploymentPollInterval = 10 * time.Second
+
 func WaitForAppDeployment(client *godo.Client, id string, timeout time.Duration, perPage int, pendingDeploymentID string) error {
-	tickerInterval := 10 //10s
-	timeoutSeconds := int(timeout.Seconds())
 	n := 0
 
-	ticker := time.NewTicker(time.Duration(tickerInterval) * time.Second)
+	ticker := time.NewTicker(appDeploymentPollInterval)
 	defer ticker.Stop() // Ensure ticker is stopped on exit
 
 	var deploymentID string
@@ -313,7 +314,7 @@ func WaitForAppDeployment(client *godo.Client, id string, timeout time.Duration,
 	}
 
 	for range ticker.C {
-		if n*tickerInterval > timeoutSeconds {
+		if time.Duration(n)*appDeploymentPollInterval > timeout.Truncate(time.Second) {
 			break
 		}
 
