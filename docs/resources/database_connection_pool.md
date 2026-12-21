@@ -40,6 +40,7 @@ The following arguments are supported:
 * `size` - (Required) The desired size of the PGBouncer connection pool.
 * `db_name` - (Required) The database for use with the connection pool.
 * `user` - (Optional) The name of the database user for use with the connection pool. When excluded, all sessions connect to the database as the inbound user.
+* `skip_credentials` - (Optional) When `true`, `password`, `uri`, and `private_uri` are not stored in state. Turning this on does not remove credentials from earlier state snapshots. Default: `false`
 
 ## Attributes Reference
 
@@ -53,7 +54,7 @@ In addition to the above arguments, the following attributes are exported:
 * `private_uri` - Same as `uri`, but only accessible from resources within the account and in the same region.
 * `password` - Password for the connection pool's user.
 
-~> **Note:** The `uri`, `private_uri`, and `password` attributes are stored in Terraform state. The [`digitalocean_database_connection_pool` ephemeral resource](/providers/digitalocean/digitalocean/latest/docs/ephemeral-resources/database_connection_pool) can read credentials without storing the values it returns, but this resource still stores its own copy of the connection pool credentials.
+~> **Note:** The `uri`, `private_uri`, and `password` attributes are stored in Terraform state unless `skip_credentials` is `true`. Use the [`digitalocean_database_connection_pool` ephemeral resource](/providers/digitalocean/digitalocean/latest/docs/ephemeral-resources/database_connection_pool) to read credentials without storing them.
 
 ## Import
 

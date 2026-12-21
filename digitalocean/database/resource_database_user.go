@@ -89,7 +89,10 @@ func ResourceDigitalOceanDatabaseUser() *schema.Resource {
 				Computed:  true,
 				Sensitive: true,
 			},
+			"skip_credentials": skipCredentialsSchema(),
 		},
+
+		CustomizeDiff: computedIfSkipCredentialsChanges("password", "access_cert", "access_key"),
 	}
 }
 
@@ -232,6 +235,8 @@ func setDatabaseUserAttributes(d *schema.ResourceData, user *godo.DatabaseUser) 
 	if user.AccessKey != "" {
 		d.Set("access_key", user.AccessKey)
 	}
+
+	clearSkippedCredentials(d, "password", "access_cert", "access_key")
 }
 
 func resourceDigitalOceanDatabaseUserUpdate(ctx context.Context, d *schema.ResourceData, meta interface{}) diag.Diagnostics {
@@ -255,10 +260,10 @@ func resourceDigitalOceanDatabaseUserUpdate(ctx context.Context, d *schema.Resou
 			return diag.Errorf("Error updating mysql_auth_plugin for DatabaseUser: %s", err)
 		}
 	}
-	if d.HasChange("settings") {
-		updateReq := &godo.DatabaseUpdateUserRequest{}
-		if v, ok := d.GetOk("settings"); ok {
-			updateReq.Settings = expandUserSettings(v.([]interface{}))
+	// The API rejects an update without settings, so only send configured ones.
+	if v, ok := d.GetOk("settings"); ok && d.HasChange("settings") {
+		updateReq := &godo.DatabaseUpdateUserRequest{
+			Settings: expandUserSettings(v.([]interface{})),
 		}
 		_, _, err := client.Databases.UpdateUser(context.Background(), d.Get("cluster_id").(string), d.Get("name").(string), updateReq)
 		if err != nil {

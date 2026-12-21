@@ -129,7 +129,11 @@ func ResourceDigitalOceanDatabaseReplica() *schema.Resource {
 				Optional: true,
 				Computed: true,
 			},
+
+			"skip_credentials": skipCredentialsSchema(),
 		},
+
+		CustomizeDiff: computedIfSkipCredentialsChanges("password", "uri", "private_uri"),
 	}
 }
 
@@ -265,6 +269,8 @@ func setReplicaConnectionInfo(replica *godo.DatabaseReplica, d *schema.ResourceD
 
 		d.Set("private_uri", privateURI)
 	}
+
+	clearSkippedCredentials(d, "password", "uri", "private_uri")
 
 	return nil
 }
