@@ -405,14 +405,20 @@ A `service` can contain:
       - `endpoint` - Papertrail syslog endpoint.
   - `datadog` - Datadog configuration.
       - `endpoint` - Datadog HTTP log intake endpoint.
-      - `api_key` - Datadog API key.
+      - `api_key` - Datadog API key. Stored in the Terraform state; use `api_key_wo` to avoid that. One of `api_key` or `api_key_wo` is required.
+      - `api_key_wo` - Datadog API key, as a [write-only argument](https://developer.hashicorp.com/terraform/language/manage-sensitive-data/write-only) that is never stored in the Terraform state. Requires Terraform 1.11 or later and `api_key_wo_version`. Conflicts with `api_key`.
+      - `api_key_wo_version` - (Required with `api_key_wo`) An integer version of `api_key_wo`. Terraform cannot detect changes to write-only values, so change this value to send a new one.
   - `logtail` - Logtail configuration.
-      - `token` - Logtail token.
+      - `token` - Logtail token. Stored in the Terraform state; use `token_wo` to avoid that. One of `token` or `token_wo` is required.
+      - `token_wo` - Logtail token, as a [write-only argument](https://developer.hashicorp.com/terraform/language/manage-sensitive-data/write-only) that is never stored in the Terraform state. Requires Terraform 1.11 or later and `token_wo_version`. Conflicts with `token`.
+      - `token_wo_version` - (Required with `token_wo`) An integer version of `token_wo`. Terraform cannot detect changes to write-only values, so change this value to send a new one.
   - `opensearch` - OpenSearch configuration
       - `endpoint` - OpenSearch API Endpoint. Only HTTPS is supported. Format: https://<host>:<port>. 
       - `basic_auth` - OpenSearch basic auth
           - `user` - Username to authenticate with. Only required when endpoint is set. Defaults to `doadmin` when `cluster_name` is set.
-          - `password` - Password for user defined in User. Is required when endpoint is set. Cannot be set if using a DigitalOcean DBaaS OpenSearch cluster.
+          - `password` - Password for user defined in User. Is required when endpoint is set. Cannot be set if using a DigitalOcean DBaaS OpenSearch cluster. Stored in the Terraform state; use `password_wo` to avoid that.
+          - `password_wo` - Password for user defined in User, as a [write-only argument](https://developer.hashicorp.com/terraform/language/manage-sensitive-data/write-only) that is never stored in the Terraform state. Requires Terraform 1.11 or later and `password_wo_version`. Conflicts with `password`.
+          - `password_wo_version` - (Required with `password_wo`) An integer version of `password_wo`. Terraform cannot detect changes to write-only values, so change this value to send a new one.
       - `index_name` - The index name to use for the logs. If not set, the default index name is `logs`.
       - `cluster_name` - The name of a DigitalOcean DBaaS OpenSearch cluster to use as a log forwarding destination. Cannot be specified if endpoint is also specified.
 - `insights` - Insights configuration for the component.
@@ -526,14 +532,20 @@ A `worker` can contain:
       - `endpoint` - Papertrail syslog endpoint.
   - `datadog` - Datadog configuration.
       - `endpoint` - Datadog HTTP log intake endpoint.
-      - `api_key` - Datadog API key.
+      - `api_key` - Datadog API key. Stored in the Terraform state; use `api_key_wo` to avoid that. One of `api_key` or `api_key_wo` is required.
+      - `api_key_wo` - Datadog API key, as a [write-only argument](https://developer.hashicorp.com/terraform/language/manage-sensitive-data/write-only) that is never stored in the Terraform state. Requires Terraform 1.11 or later and `api_key_wo_version`. Conflicts with `api_key`.
+      - `api_key_wo_version` - (Required with `api_key_wo`) An integer version of `api_key_wo`. Terraform cannot detect changes to write-only values, so change this value to send a new one.
   - `logtail` - Logtail configuration.
-      - `token` - Logtail token.
+      - `token` - Logtail token. Stored in the Terraform state; use `token_wo` to avoid that. One of `token` or `token_wo` is required.
+      - `token_wo` - Logtail token, as a [write-only argument](https://developer.hashicorp.com/terraform/language/manage-sensitive-data/write-only) that is never stored in the Terraform state. Requires Terraform 1.11 or later and `token_wo_version`. Conflicts with `token`.
+      - `token_wo_version` - (Required with `token_wo`) An integer version of `token_wo`. Terraform cannot detect changes to write-only values, so change this value to send a new one.
   - `opensearch` - OpenSearch configuration
       - `endpoint` - OpenSearch API Endpoint. Only HTTPS is supported. Format: https://<host>:<port>. 
       - `basic_auth` - OpenSearch basic auth
           - `user` - Username to authenticate with. Only required when endpoint is set. Defaults to `doadmin` when `cluster_name` is set.
-          - `password` - Password for user defined in User. Is required when endpoint is set. Cannot be set if using a DigitalOcean DBaaS OpenSearch cluster.
+          - `password` - Password for user defined in User. Is required when endpoint is set. Cannot be set if using a DigitalOcean DBaaS OpenSearch cluster. Stored in the Terraform state; use `password_wo` to avoid that.
+          - `password_wo` - Password for user defined in User, as a [write-only argument](https://developer.hashicorp.com/terraform/language/manage-sensitive-data/write-only) that is never stored in the Terraform state. Requires Terraform 1.11 or later and `password_wo_version`. Conflicts with `password`.
+          - `password_wo_version` - (Required with `password_wo`) An integer version of `password_wo`. Terraform cannot detect changes to write-only values, so change this value to send a new one.
       - `index_name` - The index name to use for the logs. If not set, the default index name is `logs`.
       - `cluster_name` - The name of a DigitalOcean DBaaS OpenSearch cluster to use as a log forwarding destination. Cannot be specified if endpoint is also specified.
 - `insights` - Insights configuration for the component.
@@ -607,14 +619,20 @@ A `job` can contain:
       - `endpoint` - Papertrail syslog endpoint.
   - `datadog` - Datadog configuration.
       - `endpoint` - Datadog HTTP log intake endpoint.
-      - `api_key` - Datadog API key.
+      - `api_key` - Datadog API key. Stored in the Terraform state; use `api_key_wo` to avoid that. One of `api_key` or `api_key_wo` is required.
+      - `api_key_wo` - Datadog API key, as a [write-only argument](https://developer.hashicorp.com/terraform/language/manage-sensitive-data/write-only) that is never stored in the Terraform state. Requires Terraform 1.11 or later and `api_key_wo_version`. Conflicts with `api_key`.
+      - `api_key_wo_version` - (Required with `api_key_wo`) An integer version of `api_key_wo`. Terraform cannot detect changes to write-only values, so change this value to send a new one.
   - `logtail` - Logtail configuration.
-      - `token` - Logtail token.
+      - `token` - Logtail token. Stored in the Terraform state; use `token_wo` to avoid that. One of `token` or `token_wo` is required.
+      - `token_wo` - Logtail token, as a [write-only argument](https://developer.hashicorp.com/terraform/language/manage-sensitive-data/write-only) that is never stored in the Terraform state. Requires Terraform 1.11 or later and `token_wo_version`. Conflicts with `token`.
+      - `token_wo_version` - (Required with `token_wo`) An integer version of `token_wo`. Terraform cannot detect changes to write-only values, so change this value to send a new one.
   - `opensearch` - OpenSearch configuration
       - `endpoint` - OpenSearch API Endpoint. Only HTTPS is supported. Format: https://<host>:<port>. 
       - `basic_auth` - OpenSearch basic auth
           - `user` - Username to authenticate with. Only required when endpoint is set. Defaults to `doadmin` when `cluster_name` is set.
-          - `password` - Password for user defined in User. Is required when endpoint is set. Cannot be set if using a DigitalOcean DBaaS OpenSearch cluster.
+          - `password` - Password for user defined in User. Is required when endpoint is set. Cannot be set if using a DigitalOcean DBaaS OpenSearch cluster. Stored in the Terraform state; use `password_wo` to avoid that.
+          - `password_wo` - Password for user defined in User, as a [write-only argument](https://developer.hashicorp.com/terraform/language/manage-sensitive-data/write-only) that is never stored in the Terraform state. Requires Terraform 1.11 or later and `password_wo_version`. Conflicts with `password`.
+          - `password_wo_version` - (Required with `password_wo`) An integer version of `password_wo`. Terraform cannot detect changes to write-only values, so change this value to send a new one.
       - `index_name` - The index name to use for the logs. If not set, the default index name is `logs`.
       - `cluster_name` - The name of a DigitalOcean DBaaS OpenSearch cluster to use as a log forwarding destination. Cannot be specified if endpoint is also specified.
 - `insights` - Insights configuration for the component.
@@ -666,14 +684,20 @@ A `function` component can contain:
       - `endpoint` - Papertrail syslog endpoint.
   - `datadog` - Datadog configuration.
       - `endpoint` - Datadog HTTP log intake endpoint.
-      - `api_key` - Datadog API key.
+      - `api_key` - Datadog API key. Stored in the Terraform state; use `api_key_wo` to avoid that. One of `api_key` or `api_key_wo` is required.
+      - `api_key_wo` - Datadog API key, as a [write-only argument](https://developer.hashicorp.com/terraform/language/manage-sensitive-data/write-only) that is never stored in the Terraform state. Requires Terraform 1.11 or later and `api_key_wo_version`. Conflicts with `api_key`.
+      - `api_key_wo_version` - (Required with `api_key_wo`) An integer version of `api_key_wo`. Terraform cannot detect changes to write-only values, so change this value to send a new one.
   - `logtail` - Logtail configuration.
-      - `token` - Logtail token.
+      - `token` - Logtail token. Stored in the Terraform state; use `token_wo` to avoid that. One of `token` or `token_wo` is required.
+      - `token_wo` - Logtail token, as a [write-only argument](https://developer.hashicorp.com/terraform/language/manage-sensitive-data/write-only) that is never stored in the Terraform state. Requires Terraform 1.11 or later and `token_wo_version`. Conflicts with `token`.
+      - `token_wo_version` - (Required with `token_wo`) An integer version of `token_wo`. Terraform cannot detect changes to write-only values, so change this value to send a new one.
   - `opensearch` - OpenSearch configuration
       - `endpoint` - OpenSearch API Endpoint. Only HTTPS is supported. Format: https://<host>:<port>. 
       - `basic_auth` - OpenSearch basic auth
           - `user` - Username to authenticate with. Only required when endpoint is set. Defaults to `doadmin` when `cluster_name` is set.
-          - `password` - Password for user defined in User. Is required when endpoint is set. Cannot be set if using a DigitalOcean DBaaS OpenSearch cluster.
+          - `password` - Password for user defined in User. Is required when endpoint is set. Cannot be set if using a DigitalOcean DBaaS OpenSearch cluster. Stored in the Terraform state; use `password_wo` to avoid that.
+          - `password_wo` - Password for user defined in User, as a [write-only argument](https://developer.hashicorp.com/terraform/language/manage-sensitive-data/write-only) that is never stored in the Terraform state. Requires Terraform 1.11 or later and `password_wo_version`. Conflicts with `password`.
+          - `password_wo_version` - (Required with `password_wo`) An integer version of `password_wo`. Terraform cannot detect changes to write-only values, so change this value to send a new one.
       - `index_name` - The index name to use for the logs. If not set, the default index name is `logs`.
       - `cluster_name` - The name of a DigitalOcean DBaaS OpenSearch cluster to use as a log forwarding destination. Cannot be specified if endpoint is also specified.
 

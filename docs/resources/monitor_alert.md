@@ -46,6 +46,11 @@ The following arguments are supported:
 * `alerts` - (Required) How to send notifications about the alerts. This is a list with one element, .
   Note that for Slack, the DigitalOcean app needs to have permissions for your workspace. You can
   read more in [Slack's documentation](https://slack.com/intl/en-dk/help/articles/222386767-Manage-app-installation-settings-for-your-workspace)
+* `alerts.slack` - (Optional) Slack channels to notify. Each has:
+  * `channel` - (Required) The Slack channel to send alerts to.
+  * `url` - The Slack webhook URL. Stored in the Terraform state; use `url_wo` to avoid that. One of `url` or `url_wo` is required.
+  * `url_wo` - The Slack webhook URL, as a [write-only argument](https://developer.hashicorp.com/terraform/language/manage-sensitive-data/write-only) that is never stored in the Terraform state. Requires Terraform 1.11 or later and `url_wo_version`. Conflicts with `url`.
+  * `url_wo_version` - (Required with `url_wo`) An integer version of `url_wo`. Terraform cannot detect changes to write-only values, so change this value to send a new one.
 * `description` - (Required) The description of the alert.
 * `compare` - (Required) The comparison for `value`.
   This may be either `GreaterThan` or `LessThan`.

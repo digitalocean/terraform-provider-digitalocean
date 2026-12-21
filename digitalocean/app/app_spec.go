@@ -7,6 +7,7 @@ import (
 	"net/http"
 
 	"github.com/digitalocean/godo"
+	"github.com/digitalocean/terraform-provider-digitalocean/digitalocean/util"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 )
@@ -179,6 +180,7 @@ func appSpecSchema(isResource bool) map[string]*schema.Schema {
 
 	if isResource {
 		spec["domain"].ConflictsWith = []string{"spec.0.domains"}
+		addWriteOnlyFields(spec)
 	}
 
 	return spec
@@ -1521,6 +1523,8 @@ func flattenAppSpec(d *schema.ResourceData, spec *godo.AppSpec) []map[string]int
 		result = append(result, r)
 	}
 
+	util.KeepWriteOnlyFieldsOutOfState(d, map[string]interface{}{"spec": result}, appWriteOnlyFields)
+
 	return result
 }
 
@@ -1693,7 +1697,7 @@ func flattenAppLogDestinations(destinations []*godo.AppLogDestinationSpec) []map
 
 		if d.Datadog != nil {
 			datadog := make([]interface{}, 1)
-			datadog[0] = map[string]string{
+			datadog[0] = map[string]interface{}{
 				"endpoint": d.Datadog.Endpoint,
 				"api_key":  d.Datadog.ApiKey,
 			}
@@ -1702,7 +1706,7 @@ func flattenAppLogDestinations(destinations []*godo.AppLogDestinationSpec) []map
 
 		if d.Logtail != nil {
 			logtail := make([]interface{}, 1)
-			logtail[0] = map[string]string{
+			logtail[0] = map[string]interface{}{
 				"token": d.Logtail.Token,
 			}
 			r["logtail"] = logtail
@@ -1716,7 +1720,7 @@ func flattenAppLogDestinations(destinations []*godo.AppLogDestinationSpec) []map
 				"cluster_name": d.OpenSearch.ClusterName,
 				"index_name":   d.OpenSearch.IndexName,
 				"basic_auth": []interface{}{
-					map[string]string{
+					map[string]interface{}{
 						"user":     d.OpenSearch.BasicAuth.User,
 						"password": d.OpenSearch.BasicAuth.Password,
 					},
