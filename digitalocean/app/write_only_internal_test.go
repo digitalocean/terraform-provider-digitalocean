@@ -23,10 +23,6 @@ const (
 	testOpenSearchSecret = "opensearch-password"
 )
 
-func init() {
-	appDeploymentPollInterval = 10 * time.Millisecond
-}
-
 // fakeAppAPI echoes the submitted spec back, secrets included, as the App
 // Platform API does for log destinations.
 type fakeAppAPI struct {
@@ -199,8 +195,14 @@ func assertNoWriteOnlySecretsInState(t *testing.T, state *terraform.InstanceStat
 	}
 }
 
+// applyApp changes the package-wide poll interval, so its callers must not
+// run in parallel.
 func applyApp(t *testing.T, api *fakeAppAPI, state *terraform.InstanceState, cfg map[string]interface{}) *terraform.InstanceState {
 	t.Helper()
+	interval := appDeploymentPollInterval
+	appDeploymentPollInterval = 10 * time.Millisecond
+	t.Cleanup(func() { appDeploymentPollInterval = interval })
+
 	meta := api.start(t)
 	r := ResourceDigitalOceanApp()
 	ctx := context.Background()
@@ -218,7 +220,6 @@ func applyApp(t *testing.T, api *fakeAppAPI, state *terraform.InstanceState, cfg
 }
 
 func TestAppCreateSendsWriteOnlyLogDestinationSecrets(t *testing.T) {
-	t.Parallel()
 	api := &fakeAppAPI{}
 
 	state := applyApp(t, api, nil, writeOnlyAppConfig(1))
@@ -243,7 +244,6 @@ func TestAppCreateSendsWriteOnlyLogDestinationSecrets(t *testing.T) {
 }
 
 func TestAppUpdateResendsWriteOnlyLogDestinationSecrets(t *testing.T) {
-	t.Parallel()
 	api := &fakeAppAPI{}
 	state := applyApp(t, api, nil, writeOnlyAppConfig(1))
 
@@ -264,7 +264,6 @@ func TestAppUpdateResendsWriteOnlyLogDestinationSecrets(t *testing.T) {
 }
 
 func TestAppPlainLogDestinationSecretsStillStored(t *testing.T) {
-	t.Parallel()
 	api := &fakeAppAPI{}
 
 	state := applyApp(t, api, nil, appConfig(
