@@ -15,12 +15,26 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 )
 
+var uptimeAlertWriteOnlyFields = []util.WriteOnlyField{
+	{Block: []string{"notifications", "*", "slack", "*"}, Attr: "url", Required: true},
+}
+
 func ResourceDigitalOceanUptimeAlert() *schema.Resource {
+	r := resourceDigitalOceanUptimeAlert()
+	slack := r.Schema["notifications"].Elem.(*schema.Resource).Schema["slack"].Elem.(*schema.Resource).Schema
+	util.AddWriteOnlyAttr(slack, "url", "The webhook URL for Slack")
+	return r
+}
+
+func resourceDigitalOceanUptimeAlert() *schema.Resource {
 	return &schema.Resource{
 		CreateContext: resourceDigitalOceanUptimeAlertCreate,
 		ReadContext:   resourceDigitalOceanUptimeAlertRead,
 		UpdateContext: resourceDigitalOceanUptimeAlertUpdate,
 		DeleteContext: resourceDigitalOceanUptimeAlertDelete,
+		CustomizeDiff: func(ctx context.Context, d *schema.ResourceDiff, meta interface{}) error {
+			return util.ValidateWriteOnlyFields(d.GetRawConfig(), uptimeAlertWriteOnlyFields)
+		},
 		Importer: &schema.ResourceImporter{
 			StateContext: resourceDigitalOceanUptimeAlertImport,
 		},
@@ -130,7 +144,7 @@ func resourceDigitalOceanUptimeAlertCreate(ctx context.Context, d *schema.Resour
 	opts := &godo.CreateUptimeAlertRequest{
 		Name:          d.Get("name").(string),
 		Type:          d.Get("type").(string),
-		Notifications: expandNotifications(d.Get("notifications").([]interface{})),
+		Notifications: expandNotifications(notificationsWithWriteOnlyFields(d)),
 		Comparison:    godo.UptimeAlertComp(d.Get("comparison").(string)),
 		Threshold:     d.Get("threshold").(int),
 		Period:        d.Get("period").(string),
@@ -146,6 +160,12 @@ func resourceDigitalOceanUptimeAlertCreate(ctx context.Context, d *schema.Resour
 	log.Printf("[INFO] Uptime Alert name: %s", alert.Name)
 
 	return resourceDigitalOceanUptimeAlertRead(ctx, d, meta)
+}
+
+func notificationsWithWriteOnlyFields(d *schema.ResourceData) []interface{} {
+	root := map[string]interface{}{"notifications": d.Get("notifications")}
+	util.ApplyWriteOnlyFields(d.GetRawConfig(), root, uptimeAlertWriteOnlyFields)
+	return root["notifications"].([]interface{})
 }
 
 func expandNotifications(config []interface{}) *godo.Notifications {
@@ -165,7 +185,7 @@ func resourceDigitalOceanUptimeAlertUpdate(ctx context.Context, d *schema.Resour
 	opts := &godo.UpdateUptimeAlertRequest{
 		Name:          d.Get("name").(string),
 		Type:          d.Get("type").(string),
-		Notifications: expandNotifications(d.Get("notifications").([]interface{})),
+		Notifications: expandNotifications(notificationsWithWriteOnlyFields(d)),
 	}
 
 	if v, ok := d.GetOk("comparison"); ok {
@@ -228,7 +248,9 @@ func resourceDigitalOceanUptimeAlertRead(ctx context.Context, d *schema.Resource
 	d.Set("name", alert.Name)
 	d.Set("type", alert.Type)
 	d.Set("threshold", alert.Threshold)
-	d.Set("notifications", flattenNotifications(alert.Notifications))
+	notifications := flattenNotifications(alert.Notifications)
+	util.KeepWriteOnlyFieldsOutOfState(d, map[string]interface{}{"notifications": notifications}, uptimeAlertWriteOnlyFields)
+	d.Set("notifications", notifications)
 	d.Set("comparison", alert.Comparison)
 	d.Set("period", alert.Period)
 

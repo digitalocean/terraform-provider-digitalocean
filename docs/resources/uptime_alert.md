@@ -54,7 +54,9 @@ The following arguments are supported:
 * `email` - List of email addresses to sent notifications to.
 * `slack`
   * `channel` (Required) - The Slack channel to send alerts to.
-  * `url` (Required) - The webhook URL for Slack.
+  * `url` - The webhook URL for Slack. Stored in the Terraform state; use `url_wo` to avoid that. One of `url` or `url_wo` is required.
+  * `url_wo` - The webhook URL for Slack, as a [write-only argument](https://developer.hashicorp.com/terraform/language/manage-sensitive-data/write-only) that is never stored in the Terraform state. Requires Terraform 1.11 or later and `url_wo_version`. Conflicts with `url`.
+  * `url_wo_version` - (Required with `url_wo`) An integer version of `url_wo`. Terraform cannot detect changes to write-only values, so change this value to send a new one.
 
 ## Attributes Reference
 
