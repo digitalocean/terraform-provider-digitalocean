@@ -9,18 +9,33 @@ import (
 
 	"github.com/digitalocean/godo"
 	"github.com/digitalocean/terraform-provider-digitalocean/digitalocean/config"
+	"github.com/digitalocean/terraform-provider-digitalocean/digitalocean/util"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/retry"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 )
 
+var dropletAutoscaleWriteOnlyFields = []util.WriteOnlyField{
+	{Block: []string{"droplet_template", "*"}, Attr: "user_data"},
+}
+
 func ResourceDigitalOceanDropletAutoscale() *schema.Resource {
+	r := resourceDigitalOceanDropletAutoscale()
+	template := r.Schema["droplet_template"].Elem.(*schema.Resource).Schema
+	util.AddWriteOnlyAttr(template, "user_data", "Droplet user data")
+	return r
+}
+
+func resourceDigitalOceanDropletAutoscale() *schema.Resource {
 	return &schema.Resource{
 		CreateContext: resourceDigitalOceanDropletAutoscaleCreate,
 		ReadContext:   resourceDigitalOceanDropletAutoscaleRead,
 		UpdateContext: resourceDigitalOceanDropletAutoscaleUpdate,
 		DeleteContext: resourceDigitalOceanDropletAutoscaleDelete,
+		CustomizeDiff: func(ctx context.Context, d *schema.ResourceDiff, meta interface{}) error {
+			return util.ValidateWriteOnlyFields(d.GetRawConfig(), dropletAutoscaleWriteOnlyFields)
+		},
 		Importer: &schema.ResourceImporter{
 			StateContext: schema.ImportStatePassthroughContext,
 		},
@@ -200,7 +215,9 @@ func expandConfig(config []interface{}) *godo.DropletAutoscaleConfiguration {
 }
 
 func expandTemplate(d *schema.ResourceData) *godo.DropletAutoscaleResourceTemplate {
-	template := d.Get("droplet_template").([]interface{})
+	root := map[string]interface{}{"droplet_template": d.Get("droplet_template")}
+	util.ApplyWriteOnlyFields(d.GetRawConfig(), root, dropletAutoscaleWriteOnlyFields)
+	template := root["droplet_template"].([]interface{})
 	if len(template) == 0 {
 		return nil
 	}
@@ -301,7 +318,9 @@ func resourceDigitalOceanDropletAutoscaleRead(ctx context.Context, d *schema.Res
 			}
 		}
 	}
-	d.Set("droplet_template", flattenTemplate(pool.DropletTemplate))
+	template := flattenTemplate(pool.DropletTemplate)
+	util.KeepWriteOnlyFieldsOutOfState(d, map[string]interface{}{"droplet_template": template}, dropletAutoscaleWriteOnlyFields)
+	d.Set("droplet_template", template)
 
 	return nil
 }
