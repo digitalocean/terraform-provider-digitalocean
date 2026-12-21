@@ -189,6 +189,47 @@ func TestAccDigitalOceanSecret_recreateAfterDestroy(t *testing.T) {
 	})
 }
 
+// A secret name can contain slashes. They are escaped in the URL path of every
+// call, so this goes through create, read, update, import, and delete.
+func TestAccDigitalOceanSecret_nameWithSlashes(t *testing.T) {
+	name := acceptance.RandomTestName() + "/team/db"
+	region := testAccSecretsRegion()
+	first := acceptance.RandomTestName("first-password")
+	second := acceptance.RandomTestName("second-password")
+	resourceName := "digitalocean_secret.test"
+
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { acceptance.TestAccPreCheck(t) },
+		ProtoV5ProviderFactories: acceptance.TestAccProtoV5ProviderFactories,
+		CheckDestroy:             testAccCheckDigitalOceanSecretDestroy,
+		Steps: []resource.TestStep{
+			{
+				Config: testAccSecretConfig(name, region, first, 1),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(resourceName, "name", name),
+					resource.TestCheckResourceAttr(resourceName, "id", region+","+name),
+					resource.TestCheckResourceAttr(resourceName, "version", "1"),
+					testAccCheckDigitalOceanSecretValues(name, region, map[string]string{"username": "app", "password": first}),
+				),
+			},
+			{
+				// The update goes through the escaped path as well.
+				Config: testAccSecretConfig(name, region, second, 2),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(resourceName, "version", "2"),
+					testAccCheckDigitalOceanSecretValues(name, region, map[string]string{"username": "app", "password": second}),
+				),
+			},
+			{
+				ResourceName:            resourceName,
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateVerifyIgnore: []string{"values_wo_version"},
+			},
+		},
+	})
+}
+
 func testAccSecretConfig(name, region, password string, version int) string {
 	return fmt.Sprintf(`
 resource "digitalocean_secret" "test" {
