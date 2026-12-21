@@ -31,11 +31,13 @@ func AddWriteOnlyAttr(block map[string]*schema.Schema, attr, what string) {
 	plain.Description = strings.TrimSpace(plain.Description + fmt.Sprintf(" This value is stored in state; use `%s_wo` to avoid that.", attr))
 
 	block[attr+"_wo"] = &schema.Schema{
-		Type:        schema.TypeString,
-		Optional:    true,
-		Sensitive:   true,
-		WriteOnly:   true,
-		Description: fmt.Sprintf("%s as a write-only argument that is never stored in state. Requires Terraform 1.11 or later.", what),
+		Type:             schema.TypeString,
+		Optional:         true,
+		Sensitive:        true,
+		WriteOnly:        true,
+		ValidateFunc:     plain.ValidateFunc,
+		ValidateDiagFunc: plain.ValidateDiagFunc,
+		Description:      fmt.Sprintf("%s as a write-only argument that is never stored in state. Requires Terraform 1.11 or later.", what),
 	}
 	block[attr+"_wo_version"] = &schema.Schema{
 		Type:         schema.TypeInt,

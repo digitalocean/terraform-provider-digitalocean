@@ -185,6 +185,14 @@ func TestUptimeAlertPlainSlackURLStillStored(t *testing.T) {
 	}
 }
 
+func TestUptimeAlertEmptyWriteOnlySlackURLRejected(t *testing.T) {
+	cfg := uptimeAlertConfig(map[string]interface{}{"url_wo": "", "url_wo_version": 1})
+	diags := ResourceDigitalOceanUptimeAlert().Validate(terraform.NewResourceConfigRaw(cfg))
+	if !diags.HasError() {
+		t.Fatal("expected an empty url_wo to be rejected, like an empty url")
+	}
+}
+
 func TestUptimeAlertSlackURLValidation(t *testing.T) {
 	for name, tc := range map[string]struct {
 		slack   map[string]interface{}

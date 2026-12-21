@@ -6,6 +6,7 @@ import (
 
 	"github.com/hashicorp/go-cty/cty"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
+	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 )
 
 var testWriteOnlyFields = []WriteOnlyField{
@@ -71,6 +72,22 @@ func TestAddWriteOnlyAttr(t *testing.T) {
 	}
 	if err := testWriteOnlyResource().InternalValidate(nil, true); err != nil {
 		t.Errorf("schema is invalid: %s", err)
+	}
+}
+
+func TestAddWriteOnlyAttrCopiesValidation(t *testing.T) {
+	block := map[string]*schema.Schema{
+		"checked":   {Type: schema.TypeString, Required: true, ValidateFunc: validation.StringIsNotEmpty},
+		"unchecked": {Type: schema.TypeString, Optional: true},
+	}
+	AddWriteOnlyAttr(block, "checked", "Checked")
+	AddWriteOnlyAttr(block, "unchecked", "Unchecked")
+
+	if block["checked_wo"].ValidateFunc == nil {
+		t.Error("checked_wo should validate like checked")
+	}
+	if block["unchecked_wo"].ValidateFunc != nil {
+		t.Error("unchecked_wo should accept the same values as unchecked")
 	}
 }
 
