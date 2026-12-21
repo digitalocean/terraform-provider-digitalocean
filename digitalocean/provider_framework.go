@@ -6,6 +6,7 @@ import (
 	"github.com/digitalocean/terraform-provider-digitalocean/digitalocean/database"
 	"github.com/digitalocean/terraform-provider-digitalocean/digitalocean/kubernetes"
 	"github.com/digitalocean/terraform-provider-digitalocean/digitalocean/registry"
+	"github.com/digitalocean/terraform-provider-digitalocean/digitalocean/secrets"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/ephemeral"
 	"github.com/hashicorp/terraform-plugin-framework/provider"
@@ -87,6 +88,7 @@ func (p *frameworkProvider) Configure(_ context.Context, _ provider.ConfigureReq
 		return
 	}
 	resp.EphemeralResourceData = p.sdkProvider.Meta()
+	resp.ResourceData = p.sdkProvider.Meta()
 }
 
 func (p *frameworkProvider) EphemeralResources(_ context.Context) []func() ephemeral.EphemeralResource {
@@ -98,11 +100,14 @@ func (p *frameworkProvider) EphemeralResources(_ context.Context) []func() ephem
 		database.NewDatabaseReplicaEphemeralResource,
 		database.NewDatabaseMetricsCredentialsEphemeralResource,
 		registry.NewDockerCredentialsEphemeralResource,
+		secrets.NewSecretEphemeralResource,
 	}
 }
 
 func (p *frameworkProvider) Resources(_ context.Context) []func() resource.Resource {
-	return nil
+	return []func() resource.Resource{
+		secrets.NewSecretResource,
+	}
 }
 
 func (p *frameworkProvider) DataSources(_ context.Context) []func() datasource.DataSource {

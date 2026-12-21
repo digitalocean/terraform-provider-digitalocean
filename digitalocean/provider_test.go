@@ -73,6 +73,7 @@ func TestProviderServer_ephemeralResources(t *testing.T) {
 		"digitalocean_database_replica",
 		"digitalocean_database_metrics_credentials",
 		"digitalocean_container_registry_docker_credentials",
+		"digitalocean_secret",
 	} {
 		if _, ok := resp.EphemeralResourceSchemas[name]; !ok {
 			t.Fatalf("%s ephemeral resource is not registered", name)
