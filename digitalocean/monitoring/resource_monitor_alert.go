@@ -13,12 +13,26 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 )
 
+var monitorAlertWriteOnlyFields = []util.WriteOnlyField{
+	{Block: []string{"alerts", "0", "slack", "*"}, Attr: "url", Required: true},
+}
+
 func ResourceDigitalOceanMonitorAlert() *schema.Resource {
+	r := resourceDigitalOceanMonitorAlert()
+	slack := r.Schema["alerts"].Elem.(*schema.Resource).Schema["slack"].Elem.(*schema.Resource).Schema
+	util.AddWriteOnlyAttr(slack, "url", "The webhook URL for Slack")
+	return r
+}
+
+func resourceDigitalOceanMonitorAlert() *schema.Resource {
 	return &schema.Resource{
 		CreateContext: resourceDigitalOceanMonitorAlertCreate,
 		ReadContext:   resourceDigitalOceanMonitorAlertRead,
 		UpdateContext: resourceDigitalOceanMonitorAlertUpdate,
 		DeleteContext: resourceDigitalOceanMonitorAlertDelete,
+		CustomizeDiff: func(ctx context.Context, d *schema.ResourceDiff, meta interface{}) error {
+			return util.ValidateWriteOnlyFields(d.GetRawConfig(), monitorAlertWriteOnlyFields)
+		},
 		Importer: &schema.ResourceImporter{
 			StateContext: schema.ImportStatePassthroughContext,
 		},
@@ -168,7 +182,7 @@ func resourceDigitalOceanMonitorAlertCreate(ctx context.Context, d *schema.Resou
 		Window:      d.Get("window").(string),
 		Value:       float32(d.Get("value").(float64)),
 		Entities:    expandEntities(d.Get("entities").(*schema.Set).List()),
-		Alerts:      expandAlerts(d.Get("alerts").([]interface{})),
+		Alerts:      expandAlerts(alertsWithWriteOnlyFields(d)),
 	}
 
 	log.Printf("[DEBUG] Alert Policy create configuration: %#v", alertCreateRequest)
@@ -181,6 +195,12 @@ func resourceDigitalOceanMonitorAlertCreate(ctx context.Context, d *schema.Resou
 	log.Printf("[INFO] Alert Policy created, ID: %s", d.Id())
 
 	return resourceDigitalOceanMonitorAlertRead(ctx, d, meta)
+}
+
+func alertsWithWriteOnlyFields(d *schema.ResourceData) []interface{} {
+	root := map[string]interface{}{"alerts": d.Get("alerts")}
+	util.ApplyWriteOnlyFields(d.GetRawConfig(), root, monitorAlertWriteOnlyFields)
+	return root["alerts"].([]interface{})
 }
 
 func expandAlerts(config []interface{}) godo.Alerts {
@@ -284,7 +304,7 @@ func resourceDigitalOceanMonitorAlertUpdate(ctx context.Context, d *schema.Resou
 		Window:      d.Get("window").(string),
 		Value:       float32(d.Get("value").(float64)),
 		Entities:    expandEntities(d.Get("entities").(*schema.Set).List()),
-		Alerts:      expandAlerts(d.Get("alerts").([]interface{})),
+		Alerts:      expandAlerts(alertsWithWriteOnlyFields(d)),
 	}
 
 	_, _, err := client.Monitoring.UpdateAlertPolicy(ctx, d.Id(), updateRequest)
@@ -313,7 +333,9 @@ func resourceDigitalOceanMonitorAlertRead(ctx context.Context, d *schema.Resourc
 	d.Set("description", alert.Description)
 	d.Set("enabled", alert.Enabled)
 	d.Set("compare", alert.Compare)
-	d.Set("alerts", flattenAlerts(alert.Alerts))
+	alerts := flattenAlerts(alert.Alerts)
+	util.KeepWriteOnlyFieldsOutOfState(d, map[string]interface{}{"alerts": alerts}, monitorAlertWriteOnlyFields)
+	d.Set("alerts", alerts)
 	d.Set("value", alert.Value)
 	d.Set("window", alert.Window)
 	d.Set("entities", alert.Entities)

@@ -19,6 +19,7 @@ func ResourceDigitalOceanApp() *schema.Resource {
 		ReadContext:   resourceDigitalOceanAppRead,
 		UpdateContext: resourceDigitalOceanAppUpdate,
 		DeleteContext: resourceDigitalOceanAppDelete,
+		CustomizeDiff: validateAppWriteOnlyFields,
 		Importer: &schema.ResourceImporter{
 			StateContext: schema.ImportStatePassthroughContext,
 		},
@@ -133,7 +134,7 @@ func ResourceDigitalOceanApp() *schema.Resource {
 func resourceDigitalOceanAppCreate(ctx context.Context, d *schema.ResourceData, meta interface{}) diag.Diagnostics {
 	client := meta.(*config.CombinedConfig).GodoClient()
 	appCreateRequest := &godo.AppCreateRequest{}
-	appCreateRequest.Spec = expandAppSpec(d.Get("spec").([]interface{}))
+	appCreateRequest.Spec = expandAppSpec(applyAppWriteOnlyFields(d))
 
 	if v, ok := d.GetOk("project_id"); ok {
 		appCreateRequest.ProjectID = v.(string)
@@ -254,7 +255,7 @@ func resourceDigitalOceanAppUpdate(ctx context.Context, d *schema.ResourceData, 
 
 	if d.HasChange("spec") {
 		appUpdateRequest := &godo.AppUpdateRequest{}
-		appUpdateRequest.Spec = expandAppSpec(d.Get("spec").([]interface{}))
+		appUpdateRequest.Spec = expandAppSpec(applyAppWriteOnlyFields(d))
 
 		app, _, err := client.Apps.Update(context.Background(), d.Id(), appUpdateRequest)
 		if err != nil {
@@ -298,12 +299,13 @@ func resourceDigitalOceanAppDelete(ctx context.Context, d *schema.ResourceData, 
 	return nil
 }
 
+// appDeploymentPollInterval is how often WaitForAppDeployment checks the deployment.
+var appDeploymentPollInterval = 10 * time.Second
+
 func WaitForAppDeployment(client *godo.Client, id string, timeout time.Duration, perPage int, pendingDeploymentID string) error {
-	tickerInterval := 10 //10s
-	timeoutSeconds := int(timeout.Seconds())
 	n := 0
 
-	ticker := time.NewTicker(time.Duration(tickerInterval) * time.Second)
+	ticker := time.NewTicker(appDeploymentPollInterval)
 	defer ticker.Stop() // Ensure ticker is stopped on exit
 
 	var deploymentID string
@@ -312,7 +314,7 @@ func WaitForAppDeployment(client *godo.Client, id string, timeout time.Duration,
 	}
 
 	for range ticker.C {
-		if n*tickerInterval > timeoutSeconds {
+		if time.Duration(n)*appDeploymentPollInterval > timeout.Truncate(time.Second) {
 			break
 		}
 

@@ -80,7 +80,9 @@ metric agent enables collecting resource utilization metrics, which allows makin
 * `project_id` - Project UUID to create the Droplet Autoscale pool underlying resource(s).
 * `ipv6` - Boolean flag to enable IPv6 networking on the Droplet Autoscale pool underlying resource(s).
 * `user_data` - Custom user data that can be added to the Droplet Autoscale pool underlying resource(s). This can be a 
-cloud init script that user may configure to setup their application workload.
+cloud init script that user may configure to setup their application workload. Stored in the Terraform state; use `user_data_wo` to avoid that.
+* `user_data_wo` - The user data, as a [write-only argument](https://developer.hashicorp.com/terraform/language/manage-sensitive-data/write-only) that is never stored in the Terraform state. Requires Terraform 1.11 or later and `user_data_wo_version`. Conflicts with `user_data`.
+* `user_data_wo_version` - (Required with `user_data_wo`) An integer version of `user_data_wo`. Terraform cannot detect changes to write-only values, so change this value to send a new one.
 * `public_networking` (Optional) - A boolean indicating whether to enables public networking for the Droplet or not. By default, this is always enabled on new droplets. But, by explicitly setting it to false, you can create a droplet with public networking entirely disabled.
 
 ## Attributes Reference

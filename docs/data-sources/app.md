@@ -43,6 +43,8 @@ The following attributes are exported:
 * `spec` - A DigitalOcean App spec describing the app.
 * `project_id` - The ID of the project that the app is assigned to.
 
+~> **Note:** The `spec` is stored in Terraform state as returned by the API, including log destination credentials (`datadog.api_key`, `logtail.token`, `open_search.basic_auth.password`), `ingress.secure_header` values and alert Slack webhook URLs. Use encrypted remote state if your app spec includes these.
+
 A spec can contain multiple components.
 
 A `service` can contain:
