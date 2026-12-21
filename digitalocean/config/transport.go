@@ -46,10 +46,17 @@ var secretBodyRequests = []struct {
 	{http.MethodPost, regexp.MustCompile(`/v2/action-gateway/mcp-servers$`)},
 	{http.MethodPost, regexp.MustCompile(`/v2/gen-ai/custom_models/import$`)},
 	{http.MethodPost, regexp.MustCompile(`/v2/partner_network_connect/attachments$`)},
+	// Secrets carry their values in the create and update request, and in the
+	// response to a read. A secret's name can contain slashes, which the URL
+	// path shows unescaped.
+	{http.MethodPost, regexp.MustCompile(`/v2/security/secrets$`)},
+	{http.MethodPut, regexp.MustCompile(`/v2/security/secrets/.+$`)},
+	{http.MethodGet, regexp.MustCompile(`/v2/security/secrets/.+$`)},
 }
 
-// hasSecretBody reports whether req can carry a secret: a registry password,
-// HuggingFace token, provider API key or client secret, or BGP auth key.
+// hasSecretBody reports whether the body of req, or of its response, can carry
+// a secret: a registry password, HuggingFace token, provider API key or client
+// secret, BGP auth key, or the values of a Secrets Manager secret.
 func hasSecretBody(req *http.Request) bool {
 	path := strings.TrimSuffix(req.URL.Path, "/")
 	for _, r := range secretBodyRequests {
