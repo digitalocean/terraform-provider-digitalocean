@@ -282,6 +282,12 @@ func ResourceDigitalOceanKubernetesCluster() *schema.Resource {
 
 			"kube_config": kubernetesConfigSchema(),
 
+			"skip_kube_config": {
+				Type:        schema.TypeBool,
+				Optional:    true,
+				Description: "When true, kube_config is not fetched or stored in state.",
+			},
+
 			"auto_upgrade": {
 				Type:     schema.TypeBool,
 				Optional: true,
@@ -546,6 +552,9 @@ func ResourceDigitalOceanKubernetesCluster() *schema.Resource {
 					return true
 				}
 				return false
+			}),
+			customdiff.ComputedIf("kube_config", func(ctx context.Context, d *schema.ResourceDiff, meta interface{}) bool {
+				return d.HasChange("skip_kube_config")
 			}),
 		),
 	}
@@ -876,6 +885,11 @@ func digitaloceanKubernetesClusterRead(
 func setKubeConfig(client *godo.Client, cluster *godo.KubernetesCluster, d *schema.ResourceData) diag.Diagnostics {
 	// The API refuses token credentials when SSO is required.
 	if cluster.SSO != nil && cluster.SSO.Required {
+		d.Set("kube_config", []interface{}{})
+		return nil
+	}
+	// The data source shares this read and has no skip_kube_config.
+	if skip, _ := d.Get("skip_kube_config").(bool); skip {
 		d.Set("kube_config", []interface{}{})
 		return nil
 	}
