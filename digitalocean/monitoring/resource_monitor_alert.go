@@ -185,7 +185,15 @@ func resourceDigitalOceanMonitorAlertCreate(ctx context.Context, d *schema.Resou
 		Alerts:      expandAlerts(alertsWithWriteOnlyFields(d)),
 	}
 
-	log.Printf("[DEBUG] Alert Policy create configuration: %#v", alertCreateRequest)
+	logReq := *alertCreateRequest
+	logReq.Alerts.Slack = make([]godo.SlackDetails, len(alertCreateRequest.Alerts.Slack))
+	for i, s := range alertCreateRequest.Alerts.Slack {
+		if s.URL != "" {
+			s.URL = "<redacted>"
+		}
+		logReq.Alerts.Slack[i] = s
+	}
+	log.Printf("[DEBUG] Alert Policy create configuration: %#v", logReq)
 	alertPolicy, _, err := client.Monitoring.CreateAlertPolicy(context.Background(), alertCreateRequest)
 	if err != nil {
 		return diag.Errorf("Error creating Alert Policy: %s", err)

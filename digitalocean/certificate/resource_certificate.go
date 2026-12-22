@@ -222,7 +222,11 @@ func resourceDigitalOceanCertificateCreate(ctx context.Context, d *schema.Resour
 		return diag.FromErr(err)
 	}
 
-	log.Printf("[DEBUG] Certificate Create: %#v", certReq)
+	logReq := *certReq
+	if logReq.PrivateKey != "" {
+		logReq.PrivateKey = "<redacted>"
+	}
+	log.Printf("[DEBUG] Certificate Create: %#v", logReq)
 	cert, _, err := client.Certificates.Create(context.Background(), certReq)
 	if err != nil {
 		return diag.Errorf("Error creating Certificate: %s", err)

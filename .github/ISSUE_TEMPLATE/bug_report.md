@@ -59,11 +59,14 @@ fixed. -->
 **Debug Output**
 <!-- Please provide a link to a GitHub Gist containing the complete debug output:
 https://www.terraform.io/docs/internals/debugging.html. Please do NOT paste the
-debug output in the issue; just paste a link to the Gist. -->
+debug output in the issue; just paste a link to the Gist.
+
+Debug output and crash logs can contain API tokens, passwords, private keys
+and other secrets. Review them and remove any credentials before sharing. -->
 
 **Panic Output**
 <!-- If Terraform produced a panic, please provide a link to a GitHub Gist
-containing the output of the `crash.log`. -->
+containing the output of the `crash.log`. Remove any credentials first. -->
 
 ## Additional context
 <!-- Add any other context about the problem here. -->

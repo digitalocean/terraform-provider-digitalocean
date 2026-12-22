@@ -13,7 +13,6 @@ import (
 	"github.com/aws/aws-sdk-go/aws/credentials"
 	"github.com/aws/aws-sdk-go/aws/session"
 	"github.com/digitalocean/godo"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/logging"
 	"golang.org/x/oauth2"
 )
 
@@ -97,14 +96,11 @@ func (c *Config) Client() (*CombinedConfig, error) {
 
 	godoClient, err := godo.New(client, godoOpts...)
 
-	// TODO: logging.NewTransport is deprecated and should be replaced with
-	// logging.NewTransportWithRequestLogging.
-	//
-	//nolint:staticcheck
-	clientTransport := logging.NewTransport("DigitalOcean", godoClient.HTTPClient.Transport)
-
 	godoClient.HTTPClient.Transport = &unloggedBodyTransport{
-		logged:   clientTransport,
+		logged: &redactingLogTransport{
+			name:      "DigitalOcean",
+			transport: godoClient.HTTPClient.Transport,
+		},
 		unlogged: godoClient.HTTPClient.Transport,
 	}
 

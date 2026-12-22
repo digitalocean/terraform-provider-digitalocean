@@ -124,3 +124,121 @@ func TestClientDoesNotLogCheckpointCreateBody(t *testing.T) {
 		t.Fatalf("other requests should still be dumped in full; log:\n%s", logs.String())
 	}
 }
+
+func TestRedactBody(t *testing.T) {
+	cases := []struct {
+		name    string
+		body    string
+		secrets []string
+		kept    []string
+	}{
+		{
+			name:    "spaces key",
+			body:    `{"key":{"name":"k1","access_key":"DO00CANARYACCESS","secret_key":"canary-spaces-secret"}}`,
+			secrets: []string{"DO00CANARYACCESS", "canary-spaces-secret"},
+			kept:    []string{`"k1"`},
+		},
+		{
+			name:    "certificate",
+			body:    `{"name":"cert","type":"custom","private_key":"-----BEGIN PRIVATE KEY-----canary","leaf_certificate":"-----BEGIN CERTIFICATE-----"}`,
+			secrets: []string{"BEGIN PRIVATE KEY"},
+			kept:    []string{"BEGIN CERTIFICATE", `"custom"`},
+		},
+		{
+			name:    "database connection",
+			body:    `{"database":{"id":"db-1","num_nodes":2,"connection":{"uri":"postgresql://doadmin:canary-db-pass@host:25060/defaultdb","host":"host","password":"canary-db-pass"},"users":[{"name":"u","password":"canary-user-pass"}]}}`,
+			secrets: []string{"canary-db-pass", "canary-user-pass"},
+			kept:    []string{`"db-1"`, `"num_nodes": 2`, `"host"`},
+		},
+		{
+			name:    "kubernetes credentials",
+			body:    `{"server":"https://k8s","certificate_authority_data":"Q0E=","client_key_data":"canary-client-key","token":"canary-k8s-token"}`,
+			secrets: []string{"canary-client-key", "canary-k8s-token"},
+			kept:    []string{"https://k8s", "Q0E="},
+		},
+		{
+			name:    "registry docker credentials",
+			body:    `{"auths":{"registry.digitalocean.com":{"auth":"canary-docker-auth"}}}`,
+			secrets: []string{"canary-docker-auth"},
+			kept:    []string{"registry.digitalocean.com"},
+		},
+		{
+			name:    "app env and log destinations",
+			body:    `{"spec":{"envs":[{"key":"API_KEY","value":"canary-env-secret","type":"SECRET"},{"key":"MODE","value":"prod","type":"GENERAL"}],"log_destinations":[{"datadog":{"api_key":"canary-dd-key"}},{"open_search":{"endpoint":"https://admin:canary-os-pass@os.example.com"}}]},"alerts":[{"slack_webhooks":[{"url":"https://hooks.slack.com/canary-app-hook","channel":"ops"}]}]}`,
+			secrets: []string{"canary-env-secret", "canary-dd-key", "canary-os-pass", "canary-app-hook"},
+			kept:    []string{`"API_KEY"`, `"prod"`, `"ops"`},
+		},
+		{
+			name:    "monitoring alert slack",
+			body:    `{"alerts":{"email":["a@example.com"],"slack":[{"channel":"ops","url":"https://hooks.slack.com/canary-alert-hook"}]},"links":{"pages":{"next":"https://api.digitalocean.com/v2/x?page=2"}}}`,
+			secrets: []string{"canary-alert-hook"},
+			kept:    []string{"a@example.com", "page=2"},
+		},
+		{
+			name:    "droplet user data",
+			body:    `{"name":"web","user_data":"#!/bin/bash\nexport TOKEN=canary-user-data","max_tokens":512}`,
+			secrets: []string{"canary-user-data"},
+			kept:    []string{`"web"`, `"max_tokens": 512`},
+		},
+		{
+			name:    "functions namespace key",
+			body:    `{"namespace":{"uuid":"ns-1","key":"canary-fn-key"}}`,
+			secrets: []string{"canary-fn-key"},
+			kept:    []string{`"ns-1"`},
+		},
+		{
+			name:    "database logsink",
+			body:    `{"sink":{"sink_name":"s1","config":{"server":"logs.example.com","port":514,"cert":"PUBLIC-CERT","key":"canary-logsink-key"}}}`,
+			secrets: []string{"canary-logsink-key"},
+			kept:    []string{"logs.example.com", "PUBLIC-CERT", `"port": 514`},
+		},
+		{
+			name:    "kubeconfig yaml",
+			body:    "apiVersion: v1\nusers:\n- user:\n    token: canary-kubeconfig-token\n",
+			secrets: []string{"canary-kubeconfig-token"},
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got := redactBody([]byte(c.body))
+			for _, s := range c.secrets {
+				if strings.Contains(got, s) {
+					t.Errorf("redacted body contains %q:\n%s", s, got)
+				}
+			}
+			for _, s := range c.kept {
+				if !strings.Contains(got, s) {
+					t.Errorf("redacted body lost %q:\n%s", s, got)
+				}
+			}
+		})
+	}
+}
+
+func TestClientDoesNotDumpWhenNotDebug(t *testing.T) {
+	t.Setenv("TF_LOG", "")
+	var logs bytes.Buffer
+	log.SetOutput(&logs)
+	t.Cleanup(func() { log.SetOutput(io.Discard) })
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"account":{"uuid":"acct-1"}}`))
+	}))
+	defer srv.Close()
+
+	combined, err := (&Config{Token: "test", APIEndpoint: srv.URL}).Client()
+	if err != nil {
+		t.Fatal(err)
+	}
+	acct, _, err := combined.GodoClient().Account.Get(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if acct.UUID != "acct-1" {
+		t.Fatalf("got %#v", acct)
+	}
+	if strings.Contains(logs.String(), "API Response Details") {
+		t.Fatalf("dumped without TF_LOG=DEBUG:\n%s", logs.String())
+	}
+}
