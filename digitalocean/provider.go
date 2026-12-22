@@ -40,6 +40,7 @@ import (
 	"github.com/digitalocean/terraform-provider-digitalocean/digitalocean/vpc"
 	"github.com/digitalocean/terraform-provider-digitalocean/digitalocean/vpcnatgateway"
 	"github.com/digitalocean/terraform-provider-digitalocean/digitalocean/vpcpeering"
+	"github.com/digitalocean/terraform-provider-digitalocean/digitalocean/vpcsubnet"
 
 	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
@@ -166,6 +167,8 @@ func Provider() *schema.Provider {
 			"digitalocean_vpc":                                         vpc.DataSourceDigitalOceanVPC(),
 			"digitalocean_vpc_nat_gateway":                             vpcnatgateway.DataSourceDigitalOceanVPCNATGateway(),
 			"digitalocean_vpc_peering":                                 vpcpeering.DataSourceDigitalOceanVPCPeering(),
+			"digitalocean_vpc_subnet":                                  vpcsubnet.DataSourceDigitalOceanVPCSubnet(),
+			"digitalocean_vpc_subnets":                                 vpcsubnet.DataSourceDigitalOceanVPCSubnets(),
 			"digitalocean_partner_attachment":                          partnernetworkconnect.DataSourceDigitalOceanPartnerAttachment(),
 			"digitalocean_partner_attachment_service_key":              partnernetworkconnect.DataSourceDigitalOceanPartnerAttachmentServiceKey(),
 			"digitalocean_agent_platform_agent":                        agentplatform.DataSourceDigitalOceanAgent(),
@@ -268,6 +271,7 @@ func Provider() *schema.Provider {
 			"digitalocean_vpc":                                            vpc.ResourceDigitalOceanVPC(),
 			"digitalocean_vpc_nat_gateway":                                vpcnatgateway.ResourceDigitalOceanVPCNATGateway(),
 			"digitalocean_vpc_peering":                                    vpcpeering.ResourceDigitalOceanVPCPeering(),
+			"digitalocean_vpc_subnet":                                     vpcsubnet.ResourceDigitalOceanVPCSubnet(),
 			"digitalocean_custom_image":                                   image.ResourceDigitalOceanCustomImage(),
 			"digitalocean_partner_attachment":                             partnernetworkconnect.ResourceDigitalOceanPartnerAttachment(),
 			"digitalocean_agent_platform_agent":                           agentplatform.ResourceDigitalOceanAgent(),
