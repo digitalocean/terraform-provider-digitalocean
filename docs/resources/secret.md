@@ -11,6 +11,8 @@ The values are a [write-only argument](https://developer.hashicorp.com/terraform
 
 ~> **Note:** This resource requires Terraform 1.11 or later, the first version that supports write-only arguments.
 
+~> **Warning:** Do not write secret values as literals in `values_wo`. A literal in a `.tf` file is checked in with the rest of your configuration and stays in version control. Take the values from an [ephemeral resource](https://developer.hashicorp.com/terraform/language/resources/ephemeral) or an [ephemeral input variable](https://developer.hashicorp.com/terraform/language/values/variables#exclude-values-from-state), as in the examples below.
+
 ## Example Usage
 
 ```hcl
@@ -69,7 +71,7 @@ The following arguments are supported:
 
 * `name` - (Required) The name of the secret. The API requires 1 to 512 characters, beginning with a letter, using only letters, digits, `-`, `_`, `.`, and `/`. A `/` separates path-like segments, so a name cannot contain `..` or an empty segment. Changing this replaces the secret.
 * `region` - (Required) The slug of the region the secret is stored in, for example `nyc3`. Changing this replaces the secret.
-* `values_wo` - (Required, Sensitive) A map of strings holding the secret's key/value pairs, as a [write-only argument](https://developer.hashicorp.com/terraform/language/manage-sensitive-data/write-only) that is never stored in the plan or state. It needs at least one key, and the API limits the combined size of all keys and values to 512 KiB. It must be set on every run, because Terraform does not keep it. Requires Terraform 1.11 or later.
+* `values_wo` - (Required, Sensitive) A map of strings holding the secret's key/value pairs, as a [write-only argument](https://developer.hashicorp.com/terraform/language/manage-sensitive-data/write-only) that is never stored in the plan or state. It needs at least one key, and the API limits the combined size of all keys and values to 512 KiB. It must be set on every run, because Terraform does not keep it. Do not write secret values as literals here, because a literal is checked in with your configuration; use an ephemeral resource or an ephemeral input variable. Requires Terraform 1.11 or later.
 * `values_wo_version` - (Required) The version of `values_wo`. Increase it to write the current `values_wo` as a new version of the secret.
 
 ## Attributes Reference
