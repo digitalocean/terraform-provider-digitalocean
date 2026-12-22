@@ -76,7 +76,8 @@ resource "digitalocean_vpc_subnet" "foobar" {
 }
 
 data "digitalocean_vpc_subnets" "all" {
-  vpc_uuid = digitalocean_vpc.foobar.id
+  vpc_uuid   = digitalocean_vpc.foobar.id
+  depends_on = [digitalocean_vpc_subnet.foobar]
 }
 
 data "digitalocean_vpc_subnets" "filtered" {
