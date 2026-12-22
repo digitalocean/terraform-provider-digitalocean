@@ -107,6 +107,7 @@ Once you've finished testing, it's a good practice to clean up any resources you
 
 ### 4. Debugging and Logging
 You can add logs to your code with `log.Printf()`. Remember to run `make build` to apply changes.
+Never log secrets such as passwords, tokens or private keys. Redact them before logging a request struct.
 
 If you'd like to see more detailed logs for debugging, you can set the `TF_LOG` environment variable to `DEBUG` or `TRACE`.
 
@@ -116,6 +117,8 @@ export TF_LOG=TRACE
 ```
 
 After setting the log level, you can run `terraform plan` or `terraform apply` again to see more detailed output.
+
+The provider masks known secret fields in API request and response logs, but debug output can still contain credentials. Review it and remove any secrets before sharing it.
 
 Provider Automation Tests
 --------------------

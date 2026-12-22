@@ -437,7 +437,11 @@ func resourceDigitalOceanDropletCreate(ctx context.Context, d *schema.ResourceDa
 	// explicitly false. Default/unset means public IPv4 is expected.
 	expectPublicIPv4 := opts.PublicNetworking == nil || *opts.PublicNetworking
 
-	log.Printf("[DEBUG] Droplet create configuration: %#v", opts)
+	logOpts := *opts
+	if logOpts.UserData != "" {
+		logOpts.UserData = "<redacted>"
+	}
+	log.Printf("[DEBUG] Droplet create configuration: %#v", logOpts)
 
 	droplet, _, err := client.Droplets.Create(context.Background(), opts)
 	if err != nil {
