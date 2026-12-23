@@ -31,6 +31,14 @@ func TestHasSecretBody(t *testing.T) {
 		{http.MethodPatch, "/v2/partner_network_connect/attachments/pa-1", false},
 		{http.MethodPost, "/v2/dedicated-inferences/di-1/tokens", false},
 		{http.MethodPatch, "/v2/action-gateway/mcp-servers/mcp-1", false},
+		{http.MethodPost, "/v2/security/secrets", true},
+		{http.MethodPut, "/v2/security/secrets/db", true},
+		{http.MethodPut, "/v2/security/secrets/team/app/db", true},
+		{http.MethodGet, "/v2/security/secrets/db", true},
+		{http.MethodGet, "/v2/security/secrets/team/app/db", true},
+		{http.MethodGet, "/v2/security/secrets", false},
+		{http.MethodDelete, "/v2/security/secrets/db", false},
+		{http.MethodPost, "/v2/security/secrets/db/restore", false},
 	}
 	for _, c := range cases {
 		req := httptest.NewRequest(c.method, "https://api.digitalocean.com"+c.path, nil)
@@ -240,5 +248,80 @@ func TestClientDoesNotDumpWhenNotDebug(t *testing.T) {
 	}
 	if strings.Contains(logs.String(), "API Response Details") {
 		t.Fatalf("dumped without TF_LOG=DEBUG:\n%s", logs.String())
+	}
+}
+
+// A secret's values travel in the create and update requests and in the read
+// response, so none of them may reach the debug log. The keys inside a secret's
+// values are chosen by the user, so the field-name redaction of the log cannot
+// protect them. The key here is deliberately one that no redaction rule matches,
+// so that only the entries for the secrets endpoints keep the value out of the log.
+func TestClientDoesNotLogSecretValues(t *testing.T) {
+	const value = "s3cret-secrets-manager-value"
+
+	t.Setenv("TF_LOG", "DEBUG")
+	var logs bytes.Buffer
+	log.SetOutput(&logs)
+	t.Cleanup(func() { log.SetOutput(io.Discard) })
+
+	var created, updated string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		w.Header().Set("Content-Type", "application/json")
+		switch r.Method {
+		case http.MethodPost:
+			created = string(body)
+			_, _ = w.Write([]byte(`{"name":"db","region":"nyc3","version":1}`))
+		case http.MethodPut:
+			updated = string(body)
+			_, _ = w.Write([]byte(`{"name":"db","region":"nyc3","version":2}`))
+		default:
+			if r.URL.Path == "/v2/security/secrets" {
+				// The list endpoint is not on the allow-list and carries no values. The
+				// canary sits in a field the log redaction does not mask.
+				_, _ = w.Write([]byte(`{"secrets":[],"unavailable_regions":["listed-canary"]}`))
+				return
+			}
+			_, _ = w.Write([]byte(`{"secret":"db","region":"nyc3","version":2,"values":{"connection":"` + value + `"}}`))
+		}
+	}))
+	defer srv.Close()
+
+	combined, err := (&Config{Token: "test", APIEndpoint: srv.URL}).Client()
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := combined.GodoClient()
+	ctx := context.Background()
+
+	if _, _, err := client.Secrets.Create(ctx, &godo.SecretCreateRequest{Name: "db", Region: "nyc3", Values: map[string]string{"connection": value}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := client.Secrets.Update(ctx, "db", &godo.SecretUpdateRequest{Region: "nyc3", Version: 1, Values: map[string]string{"connection": value}}); err != nil {
+		t.Fatal(err)
+	}
+	secret, _, err := client.Secrets.Get(ctx, "db", "nyc3")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if !strings.Contains(created, value) || !strings.Contains(updated, value) {
+		t.Fatalf("API did not receive the value; create body: %s; update body: %s", created, updated)
+	}
+	if secret.Values["connection"] != value {
+		t.Fatalf("the client did not return the value, got %v", secret.Values)
+	}
+	if strings.Contains(logs.String(), value) {
+		t.Fatalf("debug log contains the secret value:\n%s", logs.String())
+	}
+
+	// Control: a request that is not on the redaction list is still dumped in
+	// full. Without this, the check above would also pass if body dumping had
+	// stopped working in this test.
+	if _, _, err := client.Secrets.List(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(logs.String(), "listed-canary") {
+		t.Fatalf("other requests should still be dumped in full; log:\n%s", logs.String())
 	}
 }
