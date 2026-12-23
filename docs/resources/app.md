@@ -262,9 +262,15 @@ resource "digitalocean_app" "maintenance-example" {
 
 ### Secret Environment Variable Example
 
-`secret_env` keeps the value out of the Terraform state. Change `value_wo_version` to send a new value.
+`secret_env` keeps the value out of the Terraform state. Change `value_wo_version` to send a new value. Pass the value through an ephemeral variable to also keep it out of saved plan files.
 
 ```hcl
+variable "api_token" {
+  type      = string
+  sensitive = true
+  ephemeral = true
+}
+
 resource "digitalocean_app" "secret-env-example" {
   spec {
     name   = "secret-env-example"
