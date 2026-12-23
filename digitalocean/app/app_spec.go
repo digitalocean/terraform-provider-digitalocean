@@ -1524,6 +1524,7 @@ func flattenAppSpec(d *schema.ResourceData, spec *godo.AppSpec) []map[string]int
 	}
 
 	util.KeepWriteOnlyFieldsOutOfState(d, map[string]interface{}{"spec": result}, appWriteOnlyFields)
+	keepSecretEnvsOutOfEnv(d, result)
 
 	return result
 }
