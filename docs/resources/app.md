@@ -259,6 +259,43 @@ resource "digitalocean_app" "maintenance-example" {
   }
 }
 ```
+
+### Secret Environment Variable Example
+
+`secret_env` keeps the value out of the Terraform state. Change `value_wo_version` to send a new value. Pass the value through an ephemeral variable to also keep it out of saved plan files.
+
+```hcl
+variable "api_token" {
+  type      = string
+  sensitive = true
+  ephemeral = true
+}
+
+resource "digitalocean_app" "secret-env-example" {
+  spec {
+    name   = "secret-env-example"
+    region = "ams"
+
+    service {
+      name               = "go-service"
+      instance_count     = 1
+      instance_size_slug = "apps-s-1vcpu-1gb"
+
+      secret_env {
+        key              = "API_TOKEN"
+        value_wo         = var.api_token
+        value_wo_version = 1
+        scope            = "RUN_TIME"
+      }
+
+      git {
+        repo_clone_url = "https://github.com/digitalocean/sample-golang.git"
+        branch         = "main"
+      }
+    }
+  }
+}
+```
 ## Argument Reference
 
 The following arguments are supported:
@@ -281,9 +318,14 @@ The following arguments are supported:
   - `zone` - If the domain uses DigitalOcean DNS and you would like App Platform to automatically manage it for you, set this to the name of the domain on your account.
 * `env` - Describes an app-wide environment variable made available to all components.
   - `key` - The name of the environment variable.
-  - `value` - The value of the environment variable.
+  - `value` - The value of the environment variable. Stored in the Terraform state, also for `SECRET` variables; use `secret_env` to avoid that.
   - `scope` - The visibility scope of the environment variable. One of `RUN_TIME`, `BUILD_TIME`, or `RUN_AND_BUILD_TIME` (default).
   - `type` - The type of the environment variable, `GENERAL` or `SECRET`.
+* `secret_env` - Describes a secret environment variable whose value is never stored in the Terraform state. It is sent to App Platform as a `SECRET` variable. Requires Terraform 1.11 or later.
+  - `key` - (Required) The name of the environment variable. It can't also be set in `env`.
+  - `value_wo` - (Required) The value of the environment variable, as a [write-only argument](https://developer.hashicorp.com/terraform/language/manage-sensitive-data/write-only) that is never stored in the Terraform state.
+  - `value_wo_version` - (Required) An integer version of `value_wo`. Terraform cannot detect changes to write-only values, so change this value to send a new one.
+  - `scope` - The visibility scope of the environment variable. One of `RUN_TIME`, `BUILD_TIME`, or `RUN_AND_BUILD_TIME` (default).
 * `alert` - Describes an alert policy for the app.
   - `rule` - The type of the alert to configure. Top-level app alert policies can be: `DEPLOYMENT_CANCELLED`, `DEPLOYMENT_FAILED`, `DEPLOYMENT_LIVE`, `DEPLOYMENT_STARTED`, `DOMAIN_FAILED`, `DOMAIN_LIVE`, `AUTOSCALE_FAILED`, or `AUTOSCALE_SUCCEEDED`.
   - `disabled` - Determines whether the alert is disabled (default: `false`).
@@ -367,9 +409,14 @@ A `service` can contain:
     - `enabled` - Whether to automatically deploy images pushed to DOCR.
 - `env` - Describes an environment variable made available to an app competent.
   - `key` - The name of the environment variable.
-  - `value` - The value of the environment variable.
+  - `value` - The value of the environment variable. Stored in the Terraform state, also for `SECRET` variables; use `secret_env` to avoid that.
   - `scope` - The visibility scope of the environment variable. One of `RUN_TIME`, `BUILD_TIME`, or `RUN_AND_BUILD_TIME` (default).
   - `type` - The type of the environment variable, `GENERAL` or `SECRET`.
+- `secret_env` - Describes a secret environment variable whose value is never stored in the Terraform state. It is sent to App Platform as a `SECRET` variable. Requires Terraform 1.11 or later.
+  - `key` - (Required) The name of the environment variable. It can't also be set in `env`.
+  - `value_wo` - (Required) The value of the environment variable, as a [write-only argument](https://developer.hashicorp.com/terraform/language/manage-sensitive-data/write-only) that is never stored in the Terraform state.
+  - `value_wo_version` - (Required) An integer version of `value_wo`. Terraform cannot detect changes to write-only values, so change this value to send a new one.
+  - `scope` - The visibility scope of the environment variable. One of `RUN_TIME`, `BUILD_TIME`, or `RUN_AND_BUILD_TIME` (default).
 - `routes` - (Deprecated - use `ingress`) An HTTP paths that should be routed to this component.
   - `path` - Paths must start with `/` and must be unique within the app.
   - `preserve_path_prefix` - An optional flag to preserve the path that is forwarded to the backend service.
@@ -462,9 +509,14 @@ A `static_site` can contain:
   - `deploy_on_push` - Whether to automatically deploy new commits made to the repo.
 - `env` - Describes an environment variable made available to an app competent.
   - `key` - The name of the environment variable.
-  - `value` - The value of the environment variable.
+  - `value` - The value of the environment variable. Stored in the Terraform state, also for `SECRET` variables; use `secret_env` to avoid that.
   - `scope` - The visibility scope of the environment variable. One of `RUN_TIME`, `BUILD_TIME`, or `RUN_AND_BUILD_TIME` (default).
   - `type` - The type of the environment variable, `GENERAL` or `SECRET`.
+- `secret_env` - Describes a secret environment variable whose value is never stored in the Terraform state. It is sent to App Platform as a `SECRET` variable. Requires Terraform 1.11 or later.
+  - `key` - (Required) The name of the environment variable. It can't also be set in `env`.
+  - `value_wo` - (Required) The value of the environment variable, as a [write-only argument](https://developer.hashicorp.com/terraform/language/manage-sensitive-data/write-only) that is never stored in the Terraform state.
+  - `value_wo_version` - (Required) An integer version of `value_wo`. Terraform cannot detect changes to write-only values, so change this value to send a new one.
+  - `scope` - The visibility scope of the environment variable. One of `RUN_TIME`, `BUILD_TIME`, or `RUN_AND_BUILD_TIME` (default).
 - `routes` - (Deprecated - use `ingress`) An HTTP paths that should be routed to this component.
   - `path` - Paths must start with `/` and must be unique within the app.
   - `preserve_path_prefix` - An optional flag to preserve the path that is forwarded to the backend service.
@@ -514,9 +566,14 @@ A `worker` can contain:
     - `enabled` - Whether to automatically deploy images pushed to DOCR.
 - `env` - Describes an environment variable made available to an app competent.
   - `key` - The name of the environment variable.
-  - `value` - The value of the environment variable.
+  - `value` - The value of the environment variable. Stored in the Terraform state, also for `SECRET` variables; use `secret_env` to avoid that.
   - `scope` - The visibility scope of the environment variable. One of `RUN_TIME`, `BUILD_TIME`, or `RUN_AND_BUILD_TIME` (default).
   - `type` - The type of the environment variable, `GENERAL` or `SECRET`.
+- `secret_env` - Describes a secret environment variable whose value is never stored in the Terraform state. It is sent to App Platform as a `SECRET` variable. Requires Terraform 1.11 or later.
+  - `key` - (Required) The name of the environment variable. It can't also be set in `env`.
+  - `value_wo` - (Required) The value of the environment variable, as a [write-only argument](https://developer.hashicorp.com/terraform/language/manage-sensitive-data/write-only) that is never stored in the Terraform state.
+  - `value_wo_version` - (Required) An integer version of `value_wo`. Terraform cannot detect changes to write-only values, so change this value to send a new one.
+  - `scope` - The visibility scope of the environment variable. One of `RUN_TIME`, `BUILD_TIME`, or `RUN_AND_BUILD_TIME` (default).
 - `alert` - Describes an alert policy for the component.
   - `rule` - The type of the alert to configure. Component app alert policies can be: `CPU_UTILIZATION`, `MEM_UTILIZATION`, or `RESTART_COUNT`.
   - `value` - The threshold for the type of the warning.
@@ -601,9 +658,14 @@ A `job` can contain:
     - `enabled` - Whether to automatically deploy images pushed to DOCR.
 - `env` - Describes an environment variable made available to an app competent.
   - `key` - The name of the environment variable.
-  - `value` - The value of the environment variable.
+  - `value` - The value of the environment variable. Stored in the Terraform state, also for `SECRET` variables; use `secret_env` to avoid that.
   - `scope` - The visibility scope of the environment variable. One of `RUN_TIME`, `BUILD_TIME`, or `RUN_AND_BUILD_TIME` (default).
   - `type` - The type of the environment variable, `GENERAL` or `SECRET`.
+- `secret_env` - Describes a secret environment variable whose value is never stored in the Terraform state. It is sent to App Platform as a `SECRET` variable. Requires Terraform 1.11 or later.
+  - `key` - (Required) The name of the environment variable. It can't also be set in `env`.
+  - `value_wo` - (Required) The value of the environment variable, as a [write-only argument](https://developer.hashicorp.com/terraform/language/manage-sensitive-data/write-only) that is never stored in the Terraform state.
+  - `value_wo_version` - (Required) An integer version of `value_wo`. Terraform cannot detect changes to write-only values, so change this value to send a new one.
+  - `scope` - The visibility scope of the environment variable. One of `RUN_TIME`, `BUILD_TIME`, or `RUN_AND_BUILD_TIME` (default).
 - `alert` - Describes an alert policy for the component.
   - `rule` - The type of the alert to configure. Component app alert policies can be: `CPU_UTILIZATION`, `MEM_UTILIZATION`, or `RESTART_COUNT`.
   - `value` - The threshold for the type of the warning.
@@ -662,9 +724,14 @@ A `function` component can contain:
   - `deploy_on_push` - Whether to automatically deploy new commits made to the repo.
 - `env` - Describes an environment variable made available to an app competent.
   - `key` - The name of the environment variable.
-  - `value` - The value of the environment variable.
+  - `value` - The value of the environment variable. Stored in the Terraform state, also for `SECRET` variables; use `secret_env` to avoid that.
   - `scope` - The visibility scope of the environment variable. One of `RUN_TIME`, `BUILD_TIME`, or `RUN_AND_BUILD_TIME` (default).
   - `type` - The type of the environment variable, `GENERAL` or `SECRET`.
+- `secret_env` - Describes a secret environment variable whose value is never stored in the Terraform state. It is sent to App Platform as a `SECRET` variable. Requires Terraform 1.11 or later.
+  - `key` - (Required) The name of the environment variable. It can't also be set in `env`.
+  - `value_wo` - (Required) The value of the environment variable, as a [write-only argument](https://developer.hashicorp.com/terraform/language/manage-sensitive-data/write-only) that is never stored in the Terraform state.
+  - `value_wo_version` - (Required) An integer version of `value_wo`. Terraform cannot detect changes to write-only values, so change this value to send a new one.
+  - `scope` - The visibility scope of the environment variable. One of `RUN_TIME`, `BUILD_TIME`, or `RUN_AND_BUILD_TIME` (default).
 - `routes` - (Deprecated - use `ingress`) An HTTP paths that should be routed to this component.
   - `path` - Paths must start with `/` and must be unique within the app.
   - `preserve_path_prefix` - An optional flag to preserve the path that is forwarded to the backend service.
