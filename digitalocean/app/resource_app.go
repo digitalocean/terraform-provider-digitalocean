@@ -219,7 +219,11 @@ func resourceDigitalOceanAppRead(ctx context.Context, d *schema.ResourceData, me
 		d.Set("dedicated_ips", appDedicatedIps(d, app))
 	}
 
-	if err := d.Set("spec", flattenAppSpec(d, app.Spec)); err != nil {
+	spec := flattenAppSpec(d, app.Spec)
+	if err := readAlertDestinations(ctx, d, client, app.ID, spec); err != nil {
+		return diag.Errorf("Error reading alert destinations for app (%s): %s", app.ID, err)
+	}
+	if err := d.Set("spec", spec); err != nil {
 		return diag.Errorf("Error setting app spec: %#v", err)
 	}
 
