@@ -42,7 +42,7 @@ func (api *fakeAppAPI) start(t *testing.T) *config.CombinedConfig {
 		}
 		api.mu.Lock()
 		*requests = append(*requests, body)
-		api.spec, _ = body["spec"].(map[string]interface{})
+		api.spec = encryptSecretEnvs(body["spec"])
 		api.mu.Unlock()
 		writeAppJSON(t, w, map[string]interface{}{"app": map[string]interface{}{
 			"id": "app-1", "spec": api.spec, "pending_deployment": map[string]interface{}{"id": "dep-1"},
@@ -79,6 +79,34 @@ func (api *fakeAppAPI) start(t *testing.T) *config.CombinedConfig {
 	return meta
 }
 
+// encryptSecretEnvs returns a copy of spec with SECRET env values replaced by
+// ciphertext, as the App Platform API returns them.
+func encryptSecretEnvs(v interface{}) map[string]interface{} {
+	b, _ := json.Marshal(v)
+	var spec map[string]interface{}
+	_ = json.Unmarshal(b, &spec)
+	encrypt := func(holder map[string]interface{}) {
+		envs, _ := holder["envs"].([]interface{})
+		for _, e := range envs {
+			env := e.(map[string]interface{})
+			if env["type"] == "SECRET" {
+				env["value"] = "EV[1:ciphertext-of-" + env["key"].(string) + "]"
+			}
+		}
+	}
+	if spec == nil {
+		return nil
+	}
+	encrypt(spec)
+	for _, component := range []string{"services", "static_sites", "workers", "jobs", "functions"} {
+		items, _ := spec[component].([]interface{})
+		for _, c := range items {
+			encrypt(c.(map[string]interface{}))
+		}
+	}
+	return spec
+}
+
 func writeAppJSON(t *testing.T, w http.ResponseWriter, body interface{}) {
 	t.Helper()
 	w.Header().Set("Content-Type", "application/json")
@@ -110,6 +138,16 @@ func toCty(v interface{}, ty cty.Type) cty.Value {
 			vals[i] = toCty(item, ty.ElementType())
 		}
 		return cty.ListVal(vals)
+	case ty.IsSetType():
+		items := v.([]interface{})
+		if len(items) == 0 {
+			return cty.SetValEmpty(ty.ElementType())
+		}
+		vals := make([]cty.Value, len(items))
+		for i, item := range items {
+			vals[i] = toCty(item, ty.ElementType())
+		}
+		return cty.SetVal(vals)
 	case ty == cty.String:
 		return cty.StringVal(v.(string))
 	case ty == cty.Number:
@@ -199,6 +237,11 @@ func assertNoWriteOnlySecretsInState(t *testing.T, state *terraform.InstanceStat
 // run in parallel.
 func applyApp(t *testing.T, api *fakeAppAPI, state *terraform.InstanceState, cfg map[string]interface{}) *terraform.InstanceState {
 	t.Helper()
+	return applyAppWithRawConfig(t, api, state, cfg, withWriteOnlyValues)
+}
+
+func applyAppWithRawConfig(t *testing.T, api *fakeAppAPI, state *terraform.InstanceState, cfg map[string]interface{}, raw func(map[string]interface{}) map[string]interface{}) *terraform.InstanceState {
+	t.Helper()
 	interval := appDeploymentPollInterval
 	appDeploymentPollInterval = 10 * time.Millisecond
 	t.Cleanup(func() { appDeploymentPollInterval = interval })
@@ -211,7 +254,7 @@ func applyApp(t *testing.T, api *fakeAppAPI, state *terraform.InstanceState, cfg
 	if err != nil {
 		t.Fatalf("error planning: %s", err)
 	}
-	diff.RawConfig = toCty(withWriteOnlyValues(cfg), r.CoreConfigSchema().ImpliedType())
+	diff.RawConfig = toCty(raw(cfg), r.CoreConfigSchema().ImpliedType())
 	newState, diags := r.Apply(ctx, state, diff, meta)
 	if diags.HasError() {
 		t.Fatalf("error applying: %v", diags)
