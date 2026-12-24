@@ -40,6 +40,7 @@ The following attributes are exported:
 * `storage_size_mib` - The disk size, in MiB, allocated to the cluster.
 * `storage_autoscale` - Storage autoscaling configuration for the database cluster.
 * `private_network_uuid` - The ID of the VPC where the database cluster is located.
+* `subnet_uuid` - The ID of the VPC subnet where the database cluster's private endpoint is located.
 * `host` - Database cluster's hostname.
 * `private_host` - Same as `host`, but only accessible from resources within the account and in the same region.
 * `port` - Network port that the database cluster is listening on.

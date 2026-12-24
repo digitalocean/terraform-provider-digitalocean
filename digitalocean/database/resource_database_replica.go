@@ -70,6 +70,15 @@ func ResourceDigitalOceanDatabaseReplica() *schema.Resource {
 				ValidateFunc: validation.NoZeroValues,
 			},
 
+			"subnet_uuid": {
+				Type:         schema.TypeString,
+				Optional:     true,
+				ForceNew:     true,
+				Computed:     true,
+				ValidateFunc: validation.IsUUID,
+				RequiredWith: []string{"private_network_uuid"},
+			},
+
 			"host": {
 				Type:     schema.TypeString,
 				Computed: true,
@@ -152,6 +161,10 @@ func resourceDigitalOceanDatabaseReplicaCreate(ctx context.Context, d *schema.Re
 		opts.PrivateNetworkUUID = v.(string)
 	}
 
+	if v, ok := d.GetOk("subnet_uuid"); ok {
+		opts.SubnetUUID = v.(string)
+	}
+
 	if v, ok := d.GetOk("storage_size_mib"); ok {
 		v, err := strconv.ParseUint(v.(string), 10, 64)
 		if err == nil {
@@ -230,6 +243,7 @@ func resourceDigitalOceanDatabaseReplicaRead(ctx context.Context, d *schema.Reso
 	// Computed values
 	d.Set("uuid", replica.ID)
 	d.Set("private_network_uuid", replica.PrivateNetworkUUID)
+	d.Set("subnet_uuid", replica.SubnetUUID)
 	d.Set("storage_size_mib", strconv.FormatUint(replica.StorageSizeMib, 10))
 
 	err = setReplicaConnectionInfo(replica, d)
