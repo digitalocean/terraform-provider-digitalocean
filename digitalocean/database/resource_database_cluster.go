@@ -150,6 +150,15 @@ func ResourceDigitalOceanDatabaseCluster() *schema.Resource {
 				ValidateFunc: validation.NoZeroValues,
 			},
 
+			"subnet_uuid": {
+				Type:         schema.TypeString,
+				Optional:     true,
+				ForceNew:     true,
+				Computed:     true,
+				ValidateFunc: validation.IsUUID,
+				RequiredWith: []string{"private_network_uuid"},
+			},
+
 			"project_id": {
 				Type:         schema.TypeString,
 				Optional:     true,
@@ -365,6 +374,10 @@ func resourceDigitalOceanDatabaseClusterCreate(ctx context.Context, d *schema.Re
 
 	if v, ok := d.GetOk("private_network_uuid"); ok {
 		opts.PrivateNetworkUUID = v.(string)
+	}
+
+	if v, ok := d.GetOk("subnet_uuid"); ok {
+		opts.SubnetUUID = v.(string)
 	}
 
 	if v, ok := d.GetOk("project_id"); ok {
@@ -644,6 +657,7 @@ func resourceDigitalOceanDatabaseClusterRead(ctx context.Context, d *schema.Reso
 
 	d.Set("urn", database.URN())
 	d.Set("private_network_uuid", database.PrivateNetworkUUID)
+	d.Set("subnet_uuid", database.SubnetUUID)
 	d.Set("project_id", database.ProjectID)
 
 	return nil

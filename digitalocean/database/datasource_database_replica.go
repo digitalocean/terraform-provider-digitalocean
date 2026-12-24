@@ -41,6 +41,11 @@ func DataSourceDigitalOceanDatabaseReplica() *schema.Resource {
 				Computed: true,
 			},
 
+			"subnet_uuid": {
+				Type:     schema.TypeString,
+				Computed: true,
+			},
+
 			"host": {
 				Type:     schema.TypeString,
 				Computed: true,

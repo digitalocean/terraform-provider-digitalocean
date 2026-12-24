@@ -150,6 +150,11 @@ func DataSourceDigitalOceanDatabaseCluster() *schema.Resource {
 				Computed: true,
 			},
 
+			"subnet_uuid": {
+				Type:     schema.TypeString,
+				Computed: true,
+			},
+
 			"project_id": {
 				Type:     schema.TypeString,
 				Computed: true,
@@ -273,6 +278,7 @@ func dataSourceDigitalOceanDatabaseClusterRead(ctx context.Context, d *schema.Re
 
 			d.Set("urn", db.URN())
 			d.Set("private_network_uuid", db.PrivateNetworkUUID)
+			d.Set("subnet_uuid", db.SubnetUUID)
 			d.Set("project_id", db.ProjectID)
 
 			metricsErr := setMetricsEndpoints(&db, d)
