@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net/http"
 	"strings"
 	"time"
 
@@ -743,7 +744,6 @@ func resourceDigitalOceanKubernetesClusterCreate(ctx context.Context, d *schema.
 	// wait for completion
 	_, err = waitForKubernetesClusterCreate(client, d)
 	if err != nil {
-		d.SetId("")
 		return diag.Errorf("Error creating Kubernetes cluster: %s", err)
 	}
 
@@ -889,7 +889,8 @@ func setKubeConfig(client *godo.Client, cluster *godo.KubernetesCluster, d *sche
 		return nil
 	}
 	// The data source shares this read and has no skip_kube_config.
-	if skip, _ := d.Get("skip_kube_config").(bool); skip {
+	skip, isResource := d.Get("skip_kube_config").(bool)
+	if skip {
 		d.Set("kube_config", []interface{}{})
 		return nil
 	}
@@ -907,12 +908,19 @@ func setKubeConfig(client *godo.Client, cluster *godo.KubernetesCluster, d *sche
 			return diag.Errorf("Unable to parse Kubernetes credentials expiry: %s", err)
 		}
 	}
+	hadCredentials := len(creds) > 0
 	if expiresAt.IsZero() || expiresAt.Before(time.Now()) {
 		expireSeconds := d.Get("kubeconfig_expire_seconds").(int)
 		creds, _, err := client.Kubernetes.GetCredentials(context.Background(), cluster.ID, &godo.KubernetesClusterCredentialsGetRequest{
 			ExpirySeconds: &expireSeconds,
 		})
 		if err != nil {
+			// An error would fail the refresh, and with it the destroy of a cluster that never came up.
+			state := cluster.Status.State
+			if isResource && !hadCredentials && (state == godo.KubernetesClusterStatusProvisioning || state == godo.KubernetesClusterStatusError) {
+				log.Printf("[WARN] Unable to fetch credentials of Kubernetes cluster %s in state %q: %s", cluster.ID, state, err)
+				return nil
+			}
 			return diag.Errorf("Unable to fetch Kubernetes credentials: %s", err)
 		}
 		d.Set("kube_config", flattenCredentials(cluster.Name, cluster.RegionSlug, creds))
@@ -1130,21 +1138,33 @@ func disableRegistryIntegration(client *godo.Client, clusterUUID string) error {
 	return err
 }
 
+// kubernetesPollInterval is how often the status of a cluster or node pool is checked.
+var kubernetesPollInterval = 10 * time.Second
+
+// maxNotFoundPolls is how many 404s in a row are tolerated, since a new resource may not be readable at once.
+const maxNotFoundPolls = 4
+
 func waitForKubernetesClusterCreate(client *godo.Client, d *schema.ResourceData) (*godo.KubernetesCluster, error) {
 	var (
-		tickerInterval = 10 * time.Second
+		tickerInterval = kubernetesPollInterval
 		timeoutSeconds = d.Timeout(schema.TimeoutCreate).Seconds()
 		timeout        = int(timeoutSeconds / tickerInterval.Seconds())
 		n              = 0
+		notFound       = 0
 		ticker         = time.NewTicker(tickerInterval)
 	)
 
 	for range ticker.C {
-		cluster, _, err := client.Kubernetes.Get(context.Background(), d.Id())
+		cluster, resp, err := client.Kubernetes.Get(context.Background(), d.Id())
 		if err != nil {
+			if resp != nil && resp.StatusCode == http.StatusNotFound && notFound < maxNotFoundPolls {
+				notFound++
+				continue
+			}
 			ticker.Stop()
 			return nil, fmt.Errorf("Error trying to read cluster state: %s", err)
 		}
+		notFound = 0
 
 		if cluster.Status.State == "running" {
 			ticker.Stop()

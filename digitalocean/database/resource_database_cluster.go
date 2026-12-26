@@ -392,17 +392,16 @@ func resourceDigitalOceanDatabaseClusterCreate(ctx context.Context, d *schema.Re
 		return diag.Errorf("Error creating database cluster: %s", err)
 	}
 
+	d.SetId(database.ID)
+	log.Printf("[INFO] database cluster Name: %s", database.Name)
+
 	err = setDatabaseConnectionInfo(database, d)
 	if err != nil {
 		return diag.Errorf("Error setting connection info for database cluster: %s", err)
 	}
 
-	d.SetId(database.ID)
-	log.Printf("[INFO] database cluster Name: %s", database.Name)
-
 	_, err = waitForDatabaseCluster(client, d, "online")
 	if err != nil {
-		d.SetId("")
 		return diag.Errorf("Error creating database cluster: %s", err)
 	}
 
@@ -588,7 +587,7 @@ func resourceDigitalOceanDatabaseClusterRead(ctx context.Context, d *schema.Reso
 	d.Set("storage_size_mib", strconv.FormatUint(database.StorageSizeMib, 10))
 	d.Set("tags", tag.FlattenTags(database.Tags))
 
-	if _, ok := d.GetOk("maintenance_window"); ok {
+	if _, ok := d.GetOk("maintenance_window"); ok && database.MaintenanceWindow != nil {
 		if err := d.Set("maintenance_window", flattenMaintWindowOpts(*database.MaintenanceWindow)); err != nil {
 			return diag.Errorf("[DEBUG] Error setting maintenance_window - error: %#v", err)
 		}
@@ -719,9 +718,12 @@ func databaseClusterDeleted(client *godo.Client, clusterID string) (bool, error)
 	return false, nil
 }
 
+// databasePollInterval is how often the status of a database cluster or replica is checked.
+var databasePollInterval = 15 * time.Second
+
 func waitForDatabaseCluster(client *godo.Client, d *schema.ResourceData, status string) (*godo.Database, error) {
 	var (
-		tickerInterval = 15 * time.Second
+		tickerInterval = databasePollInterval
 		timeoutSeconds = d.Timeout(schema.TimeoutCreate).Seconds()
 		timeout        = int(timeoutSeconds / tickerInterval.Seconds())
 		n              = 0
@@ -730,7 +732,7 @@ func waitForDatabaseCluster(client *godo.Client, d *schema.ResourceData, status 
 
 	for range ticker.C {
 		database, resp, err := client.Databases.Get(context.Background(), d.Id())
-		if resp.StatusCode == 404 {
+		if resp != nil && resp.StatusCode == 404 {
 			continue
 		}
 

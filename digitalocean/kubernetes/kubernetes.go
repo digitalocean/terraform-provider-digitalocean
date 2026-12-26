@@ -550,6 +550,10 @@ func flattenCorednsAutoscalerOpts(opts *godo.KubernetesCorednsAutoscaler) []map[
 
 func flattenMaintPolicyOpts(opts *godo.KubernetesMaintenancePolicy) []map[string]interface{} {
 	result := make([]map[string]interface{}, 0)
+	if opts == nil {
+		return result
+	}
+
 	item := make(map[string]interface{})
 
 	item["day"] = opts.Day.String()

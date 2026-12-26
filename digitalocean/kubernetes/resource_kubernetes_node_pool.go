@@ -55,13 +55,18 @@ func resourceDigitalOceanKubernetesNodePoolCreate(ctx context.Context, d *schema
 		"gpu_partition_mode": d.Get("gpu_partition_mode"),
 	}
 
-	timeout := d.Timeout(schema.TimeoutCreate)
-	pool, err := digitaloceanKubernetesNodePoolCreate(client, timeout, rawPool, d.Get("cluster_id").(string))
+	clusterID := d.Get("cluster_id").(string)
+	pool, err := digitaloceanKubernetesNodePoolCreate(client, rawPool, clusterID)
 	if err != nil {
 		return diag.Errorf("Error creating Kubernetes node pool: %s", err)
 	}
 
 	d.SetId(pool.ID)
+
+	err = waitForKubernetesNodePoolCreate(client, d.Timeout(schema.TimeoutCreate), clusterID, pool.ID)
+	if err != nil {
+		return diag.Errorf("Error creating Kubernetes node pool: %s", err)
+	}
 
 	return resourceDigitalOceanKubernetesNodePoolRead(ctx, d, meta)
 }
@@ -205,7 +210,7 @@ func resourceDigitalOceanKubernetesNodePoolImportState(d *schema.ResourceData, m
 	return []*schema.ResourceData{d}, nil
 }
 
-func digitaloceanKubernetesNodePoolCreate(client *godo.Client, timeout time.Duration, pool map[string]interface{}, clusterID string, customTags ...string) (*godo.KubernetesNodePool, error) {
+func digitaloceanKubernetesNodePoolCreate(client *godo.Client, pool map[string]interface{}, clusterID string, customTags ...string) (*godo.KubernetesNodePool, error) {
 	// append any custom tags
 	tags := tag.ExpandTags(pool["tags"].(*schema.Set).List())
 	tags = append(tags, customTags...)
@@ -229,11 +234,6 @@ func digitaloceanKubernetesNodePoolCreate(client *godo.Client, timeout time.Dura
 
 	if err != nil {
 		return nil, fmt.Errorf("Unable to create new default node pool %s", err)
-	}
-
-	err = waitForKubernetesNodePoolCreate(client, timeout, clusterID, p.ID)
-	if err != nil {
-		return nil, err
 	}
 
 	return p, nil
@@ -294,19 +294,25 @@ func digitaloceanKubernetesNodePoolUpdate(client *godo.Client, timeout time.Dura
 
 func waitForKubernetesNodePoolCreate(client *godo.Client, duration time.Duration, id string, poolID string) error {
 	var (
-		tickerInterval = 10 * time.Second
+		tickerInterval = kubernetesPollInterval
 		timeoutSeconds = duration.Seconds()
 		timeout        = int(timeoutSeconds / tickerInterval.Seconds())
 		n              = 0
+		notFound       = 0
 	)
 
 	ticker := time.NewTicker(tickerInterval)
 	for range ticker.C {
-		pool, _, err := client.Kubernetes.GetNodePool(context.Background(), id, poolID)
+		pool, resp, err := client.Kubernetes.GetNodePool(context.Background(), id, poolID)
 		if err != nil {
+			if resp != nil && resp.StatusCode == http.StatusNotFound && notFound < maxNotFoundPolls {
+				notFound++
+				continue
+			}
 			ticker.Stop()
 			return fmt.Errorf("Error trying to read nodepool state: %s", err)
 		}
+		notFound = 0
 
 		allRunning := len(pool.Nodes) == pool.Count
 		for _, n := range pool.Nodes {

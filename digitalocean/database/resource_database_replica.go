@@ -183,26 +183,26 @@ func resourceDigitalOceanDatabaseReplicaCreate(ctx context.Context, d *schema.Re
 		return diag.FromErr(err)
 	}
 
+	// Terraform requires a unique ID for each resource,
+	// this concatc the parent cluster's ID and the replica's
+	// name to form a replica's ID for Terraform state. This is
+	// before the replica's ID was exposed in the DO API.
+	d.SetId(makeReplicaId(clusterId, replicaCluster.Name))
+	// the replica ID is now exposed in the DO API. It can be referenced
+	// via the uuid in order to not change Terraform's
+	// internal ID for existing resources.
+	d.Set("uuid", replicaCluster.ID)
+	log.Printf("[INFO] DatabaseReplica Name: %s", replicaCluster.Name)
+
 	err = setReplicaConnectionInfo(replicaCluster, d)
 	if err != nil {
 		return diag.Errorf("Error building connection URI: %s", err)
 	}
 
-	replica, err := waitForDatabaseReplica(client, clusterId, "online", replicaCluster.Name)
+	_, err = waitForDatabaseReplica(client, clusterId, "online", replicaCluster.Name)
 	if err != nil {
 		return diag.Errorf("Error creating DatabaseReplica: %s", err)
 	}
-
-	// Terraform requires a unique ID for each resource,
-	// this concatc the parent cluster's ID and the replica's
-	// name to form a replica's ID for Terraform state. This is
-	// before the replica's ID was exposed in the DO API.
-	d.SetId(makeReplicaId(clusterId, replica.Name))
-	// the replica ID is now exposed in the DO API. It can be referenced
-	// via the uuid in order to not change Terraform's
-	// internal ID for existing resources.
-	d.Set("uuid", replica.ID)
-	log.Printf("[INFO] DatabaseReplica Name: %s", replica.Name)
 
 	return resourceDigitalOceanDatabaseReplicaRead(ctx, d, meta)
 }
@@ -346,13 +346,13 @@ func makeReplicaId(clusterId string, replicaName string) string {
 }
 
 func waitForDatabaseReplica(client *godo.Client, cluster_id, status, name string) (*godo.DatabaseReplica, error) {
-	ticker := time.NewTicker(15 * time.Second)
+	ticker := time.NewTicker(databasePollInterval)
 	timeout := 120
 	n := 0
 
 	for range ticker.C {
 		replica, resp, err := client.Databases.GetReplica(context.Background(), cluster_id, name)
-		if resp.StatusCode == 404 {
+		if resp != nil && resp.StatusCode == 404 {
 			continue
 		}
 
