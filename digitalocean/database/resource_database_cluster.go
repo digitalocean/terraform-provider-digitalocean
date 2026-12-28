@@ -20,10 +20,11 @@ import (
 )
 
 const (
-	mysqlDBEngineSlug  = "mysql"
-	redisDBEngineSlug  = "redis"
-	valkeyDBEngineSlug = "valkey"
-	kafkaDBEngineSlug  = "kafka"
+	mysqlDBEngineSlug         = "mysql"
+	advancedMySQLDBEngineSlug = "advanced_mysql"
+	redisDBEngineSlug         = "redis"
+	valkeyDBEngineSlug        = "valkey"
+	kafkaDBEngineSlug         = "kafka"
 )
 
 func ResourceDigitalOceanDatabaseCluster() *schema.Resource {
@@ -298,6 +299,15 @@ func ResourceDigitalOceanDatabaseCluster() *schema.Resource {
 					Type: schema.TypeString,
 				},
 			},
+
+			"mysql_replication_type": {
+				Type:          schema.TypeString,
+				Optional:      true,
+				Computed:      true,
+				ForceNew:      true,
+				ConflictsWith: []string{"backup_restore"},
+				ValidateFunc:  validation.StringInSlice([]string{"async", "group-replication"}, false),
+			},
 		},
 
 		Timeouts: &schema.ResourceTimeout{
@@ -336,6 +346,7 @@ func validateExclusiveAttributes() schema.CustomizeDiffFunc {
 		engine := diff.Get("engine")
 		_, hasEvictionPolicy := diff.GetOk("eviction_policy")
 		_, hasSqlMode := diff.GetOk("sql_mode")
+		_, hasMySQLReplicationType := diff.GetOk("mysql_replication_type")
 
 		if hasSqlMode && engine != mysqlDBEngineSlug {
 			return fmt.Errorf("sql_mode is only supported for MySQL Database Clusters")
@@ -344,6 +355,10 @@ func validateExclusiveAttributes() schema.CustomizeDiffFunc {
 		cachingEngine := engine == redisDBEngineSlug || engine == valkeyDBEngineSlug
 		if hasEvictionPolicy && !cachingEngine {
 			return fmt.Errorf("eviction_policy is only supported for Redis or Valkey Database Clusters")
+		}
+
+		if hasMySQLReplicationType && engine != advancedMySQLDBEngineSlug {
+			return fmt.Errorf("mysql_replication_type is only supported for Advanced MySQL Database Clusters")
 		}
 
 		return nil
@@ -384,6 +399,10 @@ func resourceDigitalOceanDatabaseClusterCreate(ctx context.Context, d *schema.Re
 
 	if v, ok := d.GetOk("storage_autoscale"); ok {
 		opts.StorageAutoscale = expandStorageAutoscale(v.([]interface{}))
+	}
+
+	if v, ok := d.GetOk("mysql_replication_type"); ok {
+		opts.MySQLReplicationType = v.(string)
 	}
 
 	log.Printf("[DEBUG] database cluster create configuration: %#v", opts)
@@ -645,6 +664,7 @@ func resourceDigitalOceanDatabaseClusterRead(ctx context.Context, d *schema.Reso
 	d.Set("urn", database.URN())
 	d.Set("private_network_uuid", database.PrivateNetworkUUID)
 	d.Set("project_id", database.ProjectID)
+	d.Set("mysql_replication_type", database.MySQLReplicationType)
 
 	return nil
 }

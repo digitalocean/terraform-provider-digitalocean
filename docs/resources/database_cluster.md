@@ -128,6 +128,7 @@ The following arguments are supported:
 * `project_id` - (Optional) The ID of the project that the database cluster is assigned to. If excluded when creating a new database cluster, it will be assigned to your default project.
 * `eviction_policy` - (Optional) A string specifying the eviction policy for a Valkey cluster. Valid values are: `noeviction`, `allkeys_lru`, `allkeys_random`, `volatile_lru`, `volatile_random`, or `volatile_ttl`.
 * `sql_mode` - (Optional) A comma separated string specifying the  SQL modes for a MySQL cluster.
+* `mysql_replication_type` - (Optional) The replication topology for an Advanced MySQL (`advanced_mysql`) cluster. Valid values are: `async` or `group-replication`. Cannot be specified together with `backup_restore`. Changing this forces a new resource to be created.
 * `maintenance_window` - (Optional) Defines when the automatic maintenance should be performed for the database cluster.
 * `storage_size_mib` - (Optional) Defines the disk size, in MiB, allocated to the cluster. This can be adjusted on MySQL and PostreSQL clusters based on predefined ranges for each slug/droplet size.
 * `storage_autoscale` - (Optional) Storage autoscaling configuration for the database cluster.
