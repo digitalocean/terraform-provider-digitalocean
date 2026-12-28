@@ -60,6 +60,7 @@ func ResourceDigitalOceanVPCNATGateway() *schema.Resource {
 				Required:    true,
 				Description: "List of ingress VPCs",
 				MinItems:    1,
+				Set:         hashVPCs,
 				Elem: &schema.Resource{
 					Schema: map[string]*schema.Schema{
 						"vpc_uuid": {
@@ -354,4 +355,11 @@ func expandEgresses(egresses []interface{}) *godo.Egresses {
 	}
 
 	return &godo.Egresses{PublicGateways: gateways}
+}
+
+func hashVPCs(v interface{}) int {
+	m := v.(map[string]interface{})
+	vpcUUID, _ := m["vpc_uuid"].(string)
+	defaultGateway, _ := m["default_gateway"].(bool)
+	return schema.HashString(fmt.Sprintf("%s-%t", vpcUUID, defaultGateway))
 }
