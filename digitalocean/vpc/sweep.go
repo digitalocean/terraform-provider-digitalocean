@@ -19,6 +19,7 @@ func init() {
 		Dependencies: []string{
 			"digitalocean_droplet",
 			"digitalocean_vpc_peering",
+			"digitalocean_vpc_subnet",
 		},
 	})
 }
