@@ -177,9 +177,12 @@ func resourceDigitalOceanDatabaseUserCreate(ctx context.Context, d *schema.Resou
 	d.SetId(makeDatabaseUserID(clusterID, user.Name))
 	log.Printf("[INFO] Database User Name: %s", user.Name)
 
-	// set userSettings only on CreateUser, due to CreateUser responses including `settings` but GetUser responses not including `settings`
-	if err := d.Set("settings", flattenUserSettings(user.Settings)); err != nil {
-		return diag.Errorf("Error setting user settings: %#v", err)
+	// PostgreSQL returns defaults even when no settings were requested. Keep
+	// server-assigned ACL IDs for configured blocks without creating an empty one.
+	if opts.Settings != nil {
+		if err := d.Set("settings", flattenUserSettings(user.Settings)); err != nil {
+			return diag.Errorf("Error setting user settings: %#v", err)
+		}
 	}
 
 	setDatabaseUserAttributes(d, user)
