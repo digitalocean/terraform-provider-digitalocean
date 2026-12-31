@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/digitalocean/terraform-provider-digitalocean/digitalocean/config"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
@@ -104,9 +105,19 @@ func startMockClusterAPI(t *testing.T, state *mockClusterAPI) *config.CombinedCo
 	return client
 }
 
+func useFastClusterPollInterval(t *testing.T) {
+	t.Helper()
+	prev := databaseClusterPollInterval
+	databaseClusterPollInterval = 10 * time.Millisecond
+	t.Cleanup(func() {
+		databaseClusterPollInterval = prev
+	})
+}
+
 func TestDatabaseClusterMySQLReplicationType_CreateAndRead(t *testing.T) {
+	useFastClusterPollInterval(t)
+
 	t.Run("explicit async sends mysql_replication_type and has no drift", func(t *testing.T) {
-		t.Parallel()
 		api := &mockClusterAPI{engine: "advanced_mysql", responseReplicationTyp: "async", numNodes: 2}
 		meta := startMockClusterAPI(t, api)
 		res := ResourceDigitalOceanDatabaseCluster()
@@ -148,7 +159,6 @@ func TestDatabaseClusterMySQLReplicationType_CreateAndRead(t *testing.T) {
 	})
 
 	t.Run("omitted on unflipped account omits field from POST and has no drift", func(t *testing.T) {
-		t.Parallel()
 		api := &mockClusterAPI{engine: "advanced_mysql", responseReplicationTyp: "", numNodes: 2}
 		meta := startMockClusterAPI(t, api)
 		res := ResourceDigitalOceanDatabaseCluster()
@@ -189,7 +199,6 @@ func TestDatabaseClusterMySQLReplicationType_CreateAndRead(t *testing.T) {
 	})
 
 	t.Run("omitted on flipped account computes server default without drift", func(t *testing.T) {
-		t.Parallel()
 		api := &mockClusterAPI{engine: "advanced_mysql", responseReplicationTyp: "group-replication", numNodes: 3}
 		meta := startMockClusterAPI(t, api)
 		res := ResourceDigitalOceanDatabaseCluster()
@@ -269,6 +278,7 @@ func TestDatabaseClusterMySQLReplicationType_CreateAndRead(t *testing.T) {
 }
 
 func TestDatabaseClusterMySQLReplicationType_Validation(t *testing.T) {
+	useFastClusterPollInterval(t)
 	res := ResourceDigitalOceanDatabaseCluster()
 
 	t.Run("invalid value rejected", func(t *testing.T) {

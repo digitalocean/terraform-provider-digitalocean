@@ -739,9 +739,11 @@ func databaseClusterDeleted(client *godo.Client, clusterID string) (bool, error)
 	return false, nil
 }
 
+var databaseClusterPollInterval = 15 * time.Second
+
 func waitForDatabaseCluster(client *godo.Client, d *schema.ResourceData, status string) (*godo.Database, error) {
 	var (
-		tickerInterval = 15 * time.Second
+		tickerInterval = databaseClusterPollInterval
 		timeoutSeconds = d.Timeout(schema.TimeoutCreate).Seconds()
 		timeout        = int(timeoutSeconds / tickerInterval.Seconds())
 		n              = 0
