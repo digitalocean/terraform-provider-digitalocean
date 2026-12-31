@@ -190,6 +190,11 @@ func DataSourceDigitalOceanDatabaseCluster() *schema.Resource {
 					Type: schema.TypeString,
 				},
 			},
+
+			"mysql_replication_type": {
+				Type:     schema.TypeString,
+				Computed: true,
+			},
 		},
 	}
 }
@@ -274,6 +279,7 @@ func dataSourceDigitalOceanDatabaseClusterRead(ctx context.Context, d *schema.Re
 			d.Set("urn", db.URN())
 			d.Set("private_network_uuid", db.PrivateNetworkUUID)
 			d.Set("project_id", db.ProjectID)
+			d.Set("mysql_replication_type", db.MySQLReplicationType)
 
 			metricsErr := setMetricsEndpoints(&db, d)
 			if metricsErr != nil {
