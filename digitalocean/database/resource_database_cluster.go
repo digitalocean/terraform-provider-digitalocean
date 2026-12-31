@@ -346,7 +346,6 @@ func validateExclusiveAttributes() schema.CustomizeDiffFunc {
 		engine := diff.Get("engine")
 		_, hasEvictionPolicy := diff.GetOk("eviction_policy")
 		_, hasSqlMode := diff.GetOk("sql_mode")
-		_, hasMySQLReplicationType := diff.GetOk("mysql_replication_type")
 
 		if hasSqlMode && engine != mysqlDBEngineSlug {
 			return fmt.Errorf("sql_mode is only supported for MySQL Database Clusters")
@@ -357,8 +356,22 @@ func validateExclusiveAttributes() schema.CustomizeDiffFunc {
 			return fmt.Errorf("eviction_policy is only supported for Redis or Valkey Database Clusters")
 		}
 
-		if hasMySQLReplicationType && engine != advancedMySQLDBEngineSlug {
+		hasMySQLReplicationType := false
+		if rawCfg := diff.GetRawConfig(); !rawCfg.IsNull() && rawCfg.IsKnown() && rawCfg.Type().HasAttribute("mysql_replication_type") {
+			hasMySQLReplicationType = !rawCfg.GetAttr("mysql_replication_type").IsNull()
+		} else if _, ok := diff.GetOk("mysql_replication_type"); ok {
+			oldVal, newVal := diff.GetChange("mysql_replication_type")
+			hasMySQLReplicationType = !diff.HasChange("engine") || oldVal != newVal || oldVal == ""
+		}
+
+		if hasMySQLReplicationType && diff.NewValueKnown("engine") && engine != advancedMySQLDBEngineSlug {
 			return fmt.Errorf("mysql_replication_type is only supported for Advanced MySQL Database Clusters")
+		}
+
+		if !hasMySQLReplicationType && diff.HasChange("engine") {
+			if err := diff.SetNewComputed("mysql_replication_type"); err != nil {
+				return err
+			}
 		}
 
 		return nil

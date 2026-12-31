@@ -23,6 +23,16 @@ type mockClusterAPI struct {
 	numNodes               int
 }
 
+func (m *mockClusterAPI) getLastCreateBody() map[string]any {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := make(map[string]any, len(m.lastCreateBody))
+	for k, v := range m.lastCreateBody {
+		out[k] = v
+	}
+	return out
+}
+
 func startMockClusterAPI(t *testing.T, state *mockClusterAPI) *config.CombinedConfig {
 	t.Helper()
 
@@ -142,7 +152,7 @@ func TestDatabaseClusterMySQLReplicationType_CreateAndRead(t *testing.T) {
 			t.Fatalf("apply: %v", diags)
 		}
 
-		if got := api.lastCreateBody["mysql_replication_type"]; got != "async" {
+		if got := api.getLastCreateBody()["mysql_replication_type"]; got != "async" {
 			t.Fatalf("POST mysql_replication_type = %v, want %q", got, "async")
 		}
 		if got := state.Attributes["mysql_replication_type"]; got != "async" {
@@ -182,8 +192,8 @@ func TestDatabaseClusterMySQLReplicationType_CreateAndRead(t *testing.T) {
 			t.Fatalf("apply: %v", diags)
 		}
 
-		if _, exists := api.lastCreateBody["mysql_replication_type"]; exists {
-			t.Fatalf("expected mysql_replication_type to be omitted from POST body, got %v", api.lastCreateBody["mysql_replication_type"])
+		if body := api.getLastCreateBody(); func() bool { _, exists := body["mysql_replication_type"]; return exists }() {
+			t.Fatalf("expected mysql_replication_type to be omitted from POST body, got %v", body["mysql_replication_type"])
 		}
 		if got := state.Attributes["mysql_replication_type"]; got != "" {
 			t.Fatalf("state mysql_replication_type = %q, want empty", got)
@@ -222,8 +232,8 @@ func TestDatabaseClusterMySQLReplicationType_CreateAndRead(t *testing.T) {
 			t.Fatalf("apply: %v", diags)
 		}
 
-		if _, exists := api.lastCreateBody["mysql_replication_type"]; exists {
-			t.Fatalf("expected mysql_replication_type to be omitted from POST body, got %v", api.lastCreateBody["mysql_replication_type"])
+		if body := api.getLastCreateBody(); func() bool { _, exists := body["mysql_replication_type"]; return exists }() {
+			t.Fatalf("expected mysql_replication_type to be omitted from POST body, got %v", body["mysql_replication_type"])
 		}
 		if got := state.Attributes["mysql_replication_type"]; got != "group-replication" {
 			t.Fatalf("state mysql_replication_type = %q, want %q", got, "group-replication")
@@ -375,6 +385,43 @@ func TestDatabaseClusterMySQLReplicationType_Validation(t *testing.T) {
 		_, err := res.Diff(context.Background(), nil, cfg, meta)
 		if err == nil || !strings.Contains(err.Error(), "mysql_replication_type is only supported for Advanced MySQL") {
 			t.Fatalf("expected Advanced MySQL error, got: %v", err)
+		}
+	})
+
+	t.Run("switching engine away from advanced_mysql without mysql_replication_type in config succeeds", func(t *testing.T) {
+		api := &mockClusterAPI{engine: "mysql"}
+		meta := startMockClusterAPI(t, api)
+
+		state := &terraform.InstanceState{
+			ID: "cluster-123",
+			Attributes: map[string]string{
+				"id":                     "cluster-123",
+				"name":                   "test-cluster",
+				"engine":                 "advanced_mysql",
+				"version":                "8",
+				"size":                   "db-s-2vcpu-4gb",
+				"region":                 "nyc3",
+				"node_count":             "2",
+				"mysql_replication_type": "async",
+			},
+		}
+		cfg := terraform.NewResourceConfigRaw(map[string]interface{}{
+			"name":       "test-cluster",
+			"engine":     "mysql",
+			"version":    "8",
+			"size":       "db-s-2vcpu-4gb",
+			"region":     "nyc3",
+			"node_count": 2,
+		})
+		diff, err := res.Diff(context.Background(), state, cfg, meta)
+		if err != nil {
+			t.Fatalf("unexpected diff error when switching engine away from advanced_mysql: %v", err)
+		}
+		if engineDiff := diff.Attributes["engine"]; engineDiff == nil || !engineDiff.RequiresNew {
+			t.Fatalf("expected engine change to require new resource, got %+v", engineDiff)
+		}
+		if replDiff := diff.Attributes["mysql_replication_type"]; replDiff == nil || !replDiff.NewComputed {
+			t.Fatalf("expected mysql_replication_type to be marked NewComputed on engine change, got %+v", replDiff)
 		}
 	})
 }
